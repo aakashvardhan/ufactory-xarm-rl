@@ -11,7 +11,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from xarm_twin.act_cameras import frame_times, nearest_indices
-from xarm_twin.act_data import CAMERAS, FPS, JOINTS, continuous_radians, gripper_closure, image_path, orient_usb_rgb
+from xarm_twin.act_data import (
+    ACT_CAMERA_CALIBRATION, ACT_CAMERA_OPTICS, CAMERAS, FPS, JOINTS, continuous_radians, gripper_closure, image_path,
+    orient_usb_rgb,
+)
 
 
 def select_stationary_pose(capture):
@@ -111,6 +114,8 @@ def render(cfg, state):
             "simulated_cube_motion_since_reset_mm": float(1000 * torch.linalg.vector_norm(
                 cube.data.root_pos_w.torch[0] - cube_at_reset).item()),
             "simulated_cameras": optics,
+            "act_camera_calibration": ACT_CAMERA_CALIBRATION,
+            "color_to_gripper_opencv": ACT_CAMERA_OPTICS["gripper_cam"]["color_to_gripper_opencv"],
         })
     finally:
         env.close()
