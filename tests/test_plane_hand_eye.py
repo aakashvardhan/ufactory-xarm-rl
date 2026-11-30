@@ -15,12 +15,17 @@ def test_lab_table_plane_sits_one_plate_below_the_base():
 def test_plane_solve_recovers_mount_and_table_from_tilted_views():
     truth = perturb(EXISTING, mm=8, deg=3)
     plane = (rotation((1, 0, 0), 0.4) @ np.array([0.0, 0.0, 1.0]), 0.012)
+    # Noise-free: the solver must land on the truth.
+    exact = solve_plane_hand_eye(synthetic_plane_views(truth, plane))
+    millimetres, degrees = pose_delta(exact.gripper_from_camera, truth)
+    assert millimetres < 1e-6 and degrees < 1e-6 and exact.plane[1] == pytest.approx(0.012, abs=1e-9)
+    # With D435i-like noise: about 3x the 1-sigma error of this geometry (1.26 mm, 0.075 deg, 0.076 deg, 1.03 mm).
     views = synthetic_plane_views(truth, plane, normal_noise_deg=0.05, distance_noise_mm=0.5)
     fit = solve_plane_hand_eye(views)
     millimetres, degrees = pose_delta(fit.gripper_from_camera, truth)
-    assert millimetres < 1.5 and degrees < 0.15
-    assert np.degrees(np.arccos(np.clip(fit.plane[0] @ plane[0], -1, 1))) < 0.1
-    assert fit.plane[1] == pytest.approx(0.012, abs=1e-3)
+    assert millimetres < 4.0 and degrees < 0.25
+    assert np.degrees(np.arccos(np.clip(fit.plane[0] @ plane[0], -1, 1))) < 0.25
+    assert fit.plane[1] == pytest.approx(0.012, abs=3.5e-3)
     assert fit.tilt_spread_deg > 8.0 and set(fit.residuals) == {view.name for view in views}
 
 
