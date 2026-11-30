@@ -32,6 +32,7 @@ class ClearanceReading:
     camera_distance_mm: float | None
     valid_fraction: float
     reason: str
+    detail: str = ""  # full diagnostic text for logs; never shown on the console
 
 
 def load_clearance_config(path):
@@ -83,7 +84,7 @@ def assess(depth_m, intrinsics, depth_to_color, rotation_deg, fingertip_camera, 
     try:
         normal, offset = fit_plane(points)
     except ValueError as error:
-        return ClearanceReading("stop", None, None, valid_fraction, f"no table plane found: {error}")
+        return ClearanceReading("stop", None, None, valid_fraction, "no table plane found", str(error))
     clearance_mm = float((normal @ np.asarray(fingertip_camera, dtype=float) + offset) * 1000)
     status = "stop" if clearance_mm <= config.stop_mm else "warn" if clearance_mm <= config.warn_mm else "ok"
     return ClearanceReading(status, clearance_mm, float(offset * 1000), valid_fraction, "")

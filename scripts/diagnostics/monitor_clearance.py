@@ -11,6 +11,7 @@ Example:
 import argparse
 import hashlib
 import json
+import shutil
 from pathlib import Path
 import sys
 import threading
@@ -37,6 +38,11 @@ def format_line(reading):
     line = (f"{reading.status.upper()} clearance {clearance} mm | camera {distance} mm "
             f"| valid {reading.valid_fraction:.0%}")
     return f"{line} | {reading.reason}" if reading.reason else line
+
+
+def render_status(reading, width):
+    """The console line cut to ``width`` and padded to it, so it fully overwrites any earlier line."""
+    return format_line(reading)[:width].ljust(width)
 
 
 def beep(status):
@@ -125,6 +131,7 @@ def run(args, config, config_sha):
                                       "clearance_mm": reading.clearance_mm,
                                       "camera_distance_mm": reading.camera_distance_mm,
                                       "valid_fraction": reading.valid_fraction, "reason": reading.reason,
+                                      "detail": reading.detail,
                                       "config_sha256": config_sha}) + "\n")
                 log.flush()
     except KeyboardInterrupt:
