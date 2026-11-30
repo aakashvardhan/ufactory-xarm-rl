@@ -8,7 +8,7 @@ import numpy as np
 
 from xarm_twin.act_data import ACT_CAMERA_CALIBRATION, ACT_CAMERA_OPTICS, validate_optics
 from xarm_twin.base_offset import MIN_LANDMARKS, LandmarkSet, fit_base_offset, offset_base, project_landmarks
-from xarm_twin.plane_hand_eye import predict_plane, solve_plane_hand_eye, table_plane_lab
+from xarm_twin.plane_hand_eye import normal_angle_deg, plane_residual, solve_plane_hand_eye, table_plane_lab
 from xarm_twin.wrist_calibration import (
     act_matrix, bench_from_base_lab, bench_from_gripper, pose_delta, project, score_pixels,
 )
@@ -62,14 +62,6 @@ def heldout_predictions(base_from_gripper, marks, existing, fitted, base_pose=No
     return predictions
 
 
-def _plane_error(view, mount, plane):
-    normal, distance = predict_plane(view.base_from_gripper, mount, plane)
-    measured = np.asarray(view.normal_camera, dtype=float)
-    measured = measured / np.linalg.norm(measured)
-    return {"angle_deg": float(np.degrees(np.arccos(np.clip(normal @ measured, -1, 1)))),
-            "distance_mm": float((distance - view.distance_m) * 1000)}
-
-
 def _has_plane(view):
     return view.normal_camera is not None and view.distance_m is not None
 
@@ -91,8 +83,8 @@ def evaluate_plane_fit(train, heldout, existing, optics, controller, captured_at
         if not _has_plane(view):
             plane_scores[view.name] = {"status": "unavailable"}
             continue
-        plane_scores[view.name] = {"existing": _plane_error(view, existing, lab_plane),
-                                   "fitted": _plane_error(view, mount, fit.plane)}
+        plane_scores[view.name] = {"existing": plane_residual(view, existing, lab_plane),
+                                   "fitted": plane_residual(view, mount, fit.plane)}
         for key in rows:
             rows[key].append(plane_scores[view.name][key])
     if not rows["existing"]:
@@ -138,7 +130,7 @@ def evaluate_plane_fit(train, heldout, existing, optics, controller, captured_at
         "plane_fit": {
             "color_to_gripper_opencv": mount.tolist(),
             "table_plane_base": {"normal": np.asarray(normal).tolist(), "offset_m": float(offset)},
-            "table_tilt_deg": float(np.degrees(np.arccos(np.clip(np.asarray(normal) @ lab_normal, -1, 1)))),
+            "table_tilt_deg": normal_angle_deg(normal, lab_normal),
             "table_offset_minus_lab_mm": float((offset - lab_offset) * 1000),
             "tilt_spread_deg": fit.tilt_spread_deg,
             "train_residuals": fit.residuals,
