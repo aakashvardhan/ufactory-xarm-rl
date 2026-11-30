@@ -61,6 +61,7 @@ def test_console_line_fully_overwrites_the_previous_one_within_the_width():
     assert len(first) == len(second) == 60
     assert first.startswith("STOP clearance -- mm | camera -- mm | valid 12%")
     assert second.startswith("OK clearance 54 mm | camera 180 mm | valid 92%") and second.endswith(" ")
+    assert len(render_status(stop, 0)) == len(render_status(stop, -5)) == 20  # a bad width is clamped, never negative-sliced
 
 
 def test_plane_failure_reason_is_short_and_keeps_the_fit_text_as_detail():
