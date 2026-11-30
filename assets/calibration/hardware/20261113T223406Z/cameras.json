@@ -1,0 +1,407 @@
+{
+  "schema_version": 1,
+  "started_at_utc": "2026-11-13T22:36:25.160165+00:00",
+  "cameras": [
+    {
+      "observed_at_utc": "2026-11-13T22:36:26.608258+00:00",
+      "info": {
+        "name": "RealSense D435I",
+        "serial_number": "250122074608",
+        "firmware_version": "5.13.0.55",
+        "physical_port": "\\\\?\\usb#vid_8086&pid_0b3a&mi_00#9&1a3ba7c1&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\\global",
+        "usb_type_descriptor": "3.2",
+        "product_id": "0B3A",
+        "product_line": "D400",
+        "asic_serial_number": "308243061902",
+        "camera_locked": "YES"
+      },
+      "sensors": [
+        {
+          "name": "Stereo Module",
+          "options": {
+            "depth_units": 0.0010000000474974513,
+            "laser_power": 150.0,
+            "emitter_enabled": 1.0,
+            "enable_auto_exposure": 1.0,
+            "exposure": 8500.0,
+            "gain": 16.0,
+            "global_time_enabled": 1.0
+          },
+          "supported_profile_count": 104
+        },
+        {
+          "name": "RGB Camera",
+          "options": {
+            "enable_auto_exposure": 1.0,
+            "exposure": 156.0,
+            "gain": 64.0,
+            "global_time_enabled": 1.0
+          },
+          "supported_profile_count": 161
+        },
+        {
+          "name": "Motion Module",
+          "options": {
+            "global_time_enabled": 1.0
+          },
+          "supported_profile_count": 5
+        }
+      ],
+      "physical_role": null,
+      "physical_role_status": "unconfirmed",
+      "frame_probe": {
+        "started_at_utc": "2026-11-13T22:36:26.999468+00:00",
+        "status": "passed",
+        "frames": [
+          {
+            "depth_frame_number": 5,
+            "depth_timestamp_ms": 1794609388047.7083,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 1,
+            "color_timestamp_ms": 1794609388072.4907,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          },
+          {
+            "depth_frame_number": 6,
+            "depth_timestamp_ms": 1794609388080.9243,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 1,
+            "color_timestamp_ms": 1794609388072.4907,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          },
+          {
+            "depth_frame_number": 7,
+            "depth_timestamp_ms": 1794609388114.493,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 2,
+            "color_timestamp_ms": 1794609388105.8213,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          },
+          {
+            "depth_frame_number": 8,
+            "depth_timestamp_ms": 1794609388147.7786,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 3,
+            "color_timestamp_ms": 1794609388139.164,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          },
+          {
+            "depth_frame_number": 9,
+            "depth_timestamp_ms": 1794609388181.1013,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 4,
+            "color_timestamp_ms": 1794609388172.4294,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          },
+          {
+            "depth_frame_number": 10,
+            "depth_timestamp_ms": 1794609388214.5684,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 5,
+            "color_timestamp_ms": 1794609388205.9136,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          },
+          {
+            "depth_frame_number": 11,
+            "depth_timestamp_ms": 1794609388247.9548,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 6,
+            "color_timestamp_ms": 1794609388239.25,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          },
+          {
+            "depth_frame_number": 12,
+            "depth_timestamp_ms": 1794609388281.0906,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 7,
+            "color_timestamp_ms": 1794609388272.4065,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          },
+          {
+            "depth_frame_number": 13,
+            "depth_timestamp_ms": 1794609388314.5771,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 8,
+            "color_timestamp_ms": 1794609388305.859,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          },
+          {
+            "depth_frame_number": 14,
+            "depth_timestamp_ms": 1794609388348.0537,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 9,
+            "color_timestamp_ms": 1794609388339.431,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          }
+        ],
+        "active_profiles": {
+          "stream.depth": {
+            "width": 848,
+            "height": 480,
+            "fps": 30,
+            "format": "format.z16",
+            "intrinsics": {
+              "fx": 427.1111755371094,
+              "fy": 427.1111755371094,
+              "ppx": 427.8846740722656,
+              "ppy": 234.6304931640625,
+              "model": "distortion.brown_conrady",
+              "coeffs": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          "stream.color": {
+            "width": 1280,
+            "height": 720,
+            "fps": 30,
+            "format": "format.rgb8",
+            "intrinsics": {
+              "fx": 912.1670532226562,
+              "fy": 912.5372314453125,
+              "ppx": 621.57275390625,
+              "ppy": 376.2362060546875,
+              "model": "distortion.inverse_brown_conrady",
+              "coeffs": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        },
+        "host_receive_span_seconds": 0.28100000001722947,
+        "raw_depth_nonzero_fraction": 0.692170302672956,
+        "depth_scale_m": 0.0010000000474974513,
+        "depth_to_color_extrinsics": {
+          "rotation_column_major": [
+            0.9998080134391785,
+            -0.01952984929084778,
+            -0.0015770114259794354,
+            0.0195295512676239,
+            0.9998092651367188,
+            -0.00020498488447628915,
+            0.0015807138988748193,
+            0.00017414720787201077,
+            0.9999987483024597
+          ],
+          "translation_m": [
+            0.014954332262277603,
+            -0.0002714670554269105,
+            8.554314990760759e-05
+          ]
+        },
+        "rgb_image": "250122074608_rgb.png",
+        "finished_at_utc": "2026-11-13T22:36:30.053043+00:00"
+      }
+    },
+    {
+      "observed_at_utc": "2026-11-13T22:36:30.053043+00:00",
+      "info": {
+        "name": "RealSense D435I",
+        "serial_number": "134322070512",
+        "firmware_version": "5.17.0.10",
+        "physical_port": "\\\\?\\usb#vid_8086&pid_0b3a&mi_00#9&805b622&1&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\\global",
+        "usb_type_descriptor": "3.2",
+        "product_id": "0B3A",
+        "product_line": "D400",
+        "asic_serial_number": "134523063016",
+        "camera_locked": "YES"
+      },
+      "sensors": [
+        {
+          "name": "Stereo Module",
+          "options": {
+            "depth_units": 0.0010000000474974513,
+            "laser_power": 150.0,
+            "emitter_enabled": 1.0,
+            "enable_auto_exposure": 1.0,
+            "exposure": 8500.0,
+            "gain": 16.0,
+            "global_time_enabled": 1.0
+          },
+          "supported_profile_count": 104
+        },
+        {
+          "name": "RGB Camera",
+          "options": {
+            "enable_auto_exposure": 1.0,
+            "exposure": 156.0,
+            "gain": 64.0,
+            "global_time_enabled": 1.0
+          },
+          "supported_profile_count": 161
+        },
+        {
+          "name": "Motion Module",
+          "options": {
+            "global_time_enabled": 1.0
+          },
+          "supported_profile_count": 5
+        }
+      ],
+      "physical_role": null,
+      "physical_role_status": "unconfirmed",
+      "frame_probe": {
+        "started_at_utc": "2026-11-13T22:36:30.445896+00:00",
+        "status": "passed",
+        "frames": [
+          {
+            "depth_frame_number": 4,
+            "depth_timestamp_ms": 1794609391835.8333,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 2,
+            "color_timestamp_ms": 1794609391826.983,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          },
+          {
+            "depth_frame_number": 4,
+            "depth_timestamp_ms": 1794609391835.8333,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 3,
+            "color_timestamp_ms": 1794609391860.4485,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          },
+          {
+            "depth_frame_number": 5,
+            "depth_timestamp_ms": 1794609391869.163,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 3,
+            "color_timestamp_ms": 1794609391860.4485,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          },
+          {
+            "depth_frame_number": 6,
+            "depth_timestamp_ms": 1794609391902.6067,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 4,
+            "color_timestamp_ms": 1794609391893.724,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          },
+          {
+            "depth_frame_number": 7,
+            "depth_timestamp_ms": 1794609391935.8157,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 5,
+            "color_timestamp_ms": 1794609391927.219,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          },
+          {
+            "depth_frame_number": 8,
+            "depth_timestamp_ms": 1794609391969.2346,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 6,
+            "color_timestamp_ms": 1794609391960.4485,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          },
+          {
+            "depth_frame_number": 9,
+            "depth_timestamp_ms": 1794609392002.524,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 7,
+            "color_timestamp_ms": 1794609391993.8157,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          },
+          {
+            "depth_frame_number": 10,
+            "depth_timestamp_ms": 1794609392035.8428,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 8,
+            "color_timestamp_ms": 1794609392027.272,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          },
+          {
+            "depth_frame_number": 11,
+            "depth_timestamp_ms": 1794609392069.366,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 9,
+            "color_timestamp_ms": 1794609392060.7275,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          },
+          {
+            "depth_frame_number": 12,
+            "depth_timestamp_ms": 1794609392102.596,
+            "depth_timestamp_domain": "timestamp_domain.system_time",
+            "color_frame_number": 10,
+            "color_timestamp_ms": 1794609392093.981,
+            "color_timestamp_domain": "timestamp_domain.system_time"
+          }
+        ],
+        "active_profiles": {
+          "stream.depth": {
+            "width": 848,
+            "height": 480,
+            "fps": 30,
+            "format": "format.z16",
+            "intrinsics": {
+              "fx": 422.0447692871094,
+              "fy": 422.0447692871094,
+              "ppx": 424.6620178222656,
+              "ppy": 238.42298889160156,
+              "model": "distortion.brown_conrady",
+              "coeffs": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          "stream.color": {
+            "width": 1280,
+            "height": 720,
+            "fps": 30,
+            "format": "format.rgb8",
+            "intrinsics": {
+              "fx": 905.6142578125,
+              "fy": 903.8671875,
+              "ppx": 646.0220947265625,
+              "ppy": 357.9317626953125,
+              "model": "distortion.inverse_brown_conrady",
+              "coeffs": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        },
+        "host_receive_span_seconds": 0.26600000000325963,
+        "raw_depth_nonzero_fraction": 0.8845568003144654,
+        "depth_scale_m": 0.0010000000474974513,
+        "depth_to_color_extrinsics": {
+          "rotation_column_major": [
+            0.9998819231987,
+            -0.015287823043763638,
+            -0.0015413591172546148,
+            0.015283004380762577,
+            0.9998784065246582,
+            -0.0030913809314370155,
+            0.001588432234711945,
+            0.003067459212616086,
+            0.9999940395355225
+          ],
+          "translation_m": [
+            0.014820383861660957,
+            -0.00013948803825769573,
+            -3.0004606742295437e-05
+          ]
+        },
+        "rgb_image": "134322070512_rgb.png",
+        "finished_at_utc": "2026-11-13T22:36:33.434949+00:00"
+      }
+    }
+  ],
+  "sensor_options_written": [],
+  "frame_probe_requested": true,
+  "finished_at_utc": "2026-11-13T22:36:33.434949+00:00"
+}

@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "label": "cube_grasp_manual",
+  "robot_ip": "192.168.1.220",
+  "sample_count": 115,
+  "requested_duration_seconds": 60,
+  "recording_duration_seconds": 60.018736399999995,
+  "first_sample_at_utc": "2026-11-13T21:52:42.2192942+00:00",
+  "last_sample_at_utc": "2026-11-13T21:53:42.1154034+00:00",
+  "sample_span_seconds": 59.895630399999995,
+  "maximum_sample_gap_seconds": 1.0392172999999971,
+  "tcp_position_min_mm": [
+    617.9,
+    -228.2,
+    31.4
+  ],
+  "tcp_position_max_mm": [
+    690.6,
+    112.1,
+    193.9
+  ],
+  "joint_range_deg": [
+    [
+      179.1,
+      182.6
+    ],
+    [
+      -38.4,
+      -21.1
+    ],
+    [
+      -194.6,
+      -167.9
+    ],
+    [
+      64.5,
+      74.5
+    ],
+    [
+      87.6,
+      87.7
+    ],
+    [
+      4.0,
+      4.9
+    ],
+    [
+      -99.2,
+      -79.0
+    ]
+  ],
+  "first_tcp_pose_mm_deg": [
+    619.2,
+    -228.1,
+    36.1,
+    165.4,
+    -34.2,
+    8.5
+  ],
+  "last_tcp_pose_mm_deg": [
+    624.3,
+    95.2,
+    31.6,
+    -163.4,
+    -34.1,
+    -2.0
+  ],
+  "first_joint_angles_deg": [
+    179.1,
+    -38.4,
+    -194.6,
+    74.5,
+    87.6,
+    4.9,
+    -99.2
+  ],
+  "last_joint_angles_deg": [
+    182.6,
+    -33.3,
+    -169.4,
+    69.1,
+    87.6,
+    4.1,
+    -79.6
+  ],
+  "reported_error_codes": [
+    0
+  ],
+  "reported_warn_codes": [
+    0
+  ],
+  "gripper_position": null,
+  "gripper_position_note": "Not included in passive Studio reports.",
+  "capture_kind": "observed_manual_motion",
+  "sampling_note": "Native Studio rate and displayed pose precision; no interpolation. No motion before capture is available.",
+  "controller_time_timezone": "unknown; raw controller time is not substituted for host receipt time",
+  "robot_commands_sent": [],
+  "initial_grasp_waypoint": "../../manual_waypoints/cube_grasp_ready_20261113T214843Z.json"
+}

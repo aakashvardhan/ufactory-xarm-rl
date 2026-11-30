@@ -1,0 +1,34 @@
+{
+  "134322070512_rgb.png": {
+    "sha256": "eb28c58b4f2b779b304833ff2b0a5d6aff9c6c94c5ae9cec5b0a87eb3dc14f84",
+    "bytes": 1022553
+  },
+  "250122074608_rgb.png": {
+    "sha256": "ca32cd6a95fd3ee65b13a5a09174fcee27a9bb1a1764bc11918baeef9f6286f8",
+    "bytes": 940601
+  },
+  "arm_capture_manifest.json": {
+    "sha256": "c8a671261b64eeee5f61165e68eaea86a1ef6306f2dbb363b5f4eded270fcc4a",
+    "bytes": 840
+  },
+  "arm_reports.jsonl": {
+    "sha256": "7cbdd44d55abc594c407ebd005dba632bf6d79ab00eccdcf673f30e26056487b",
+    "bytes": 8501
+  },
+  "cameras.json": {
+    "sha256": "09742cc19fe74564762b322ae51fbd6cd9058fbbdbe71acbab32a9ac203a3623",
+    "bytes": 14673
+  },
+  "controller.json": {
+    "sha256": "fc73227573811db601608cfa5f1b8deb7b01ca78dcbb5db280a61473d5b9565e",
+    "bytes": 7987
+  },
+  "gripper.json": {
+    "sha256": "ea82b2b4f184af6adf6437ffda6c7806e33f9c145d947dab26639a8648e02812",
+    "bytes": 4363
+  },
+  "verification.json": {
+    "sha256": "20c2bd006c94b4387efeca3a7f105dcafb023d0c7c249860448dc9df41e3a991",
+    "bytes": 8019
+  }
+}

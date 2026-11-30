@@ -1,0 +1,22 @@
+{
+    "schema_version":  1,
+    "label":  "hardware_inventory",
+    "robot_ip":  "192.168.1.220",
+    "control_url":  "http://192.168.1.220:18333/control?lang=en\u0026channel=prod",
+    "requested_duration_seconds":  0,
+    "capture_started_at_utc":  "2026-11-13T22:34:06.1661162+00:00",
+    "finished_at_utc":  "2026-11-13T22:34:06.3009839+00:00",
+    "elapsed_seconds":  0.1335519,
+    "status_report_count":  1,
+    "total_message_count":  6,
+    "stop_reason":  "completed",
+    "error":  null,
+    "reports_file":  "reports.jsonl",
+    "robot_commands_sent":  [
+
+                            ],
+    "transport_messages_sent":  [
+                                    "heartbeat"
+                                ],
+    "sampling":  "Controller Studio reports at their native rate; not a fixed-rate motor trajectory."
+}
