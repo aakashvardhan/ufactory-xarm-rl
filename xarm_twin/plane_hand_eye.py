@@ -10,10 +10,13 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 
-from xarm_twin.wrist_calibration import bench_from_base_lab, levenberg_marquardt, pose_matrix, pose_vector
+from xarm_twin.wrist_calibration import (
+    bench_from_base_lab, central_jacobian, levenberg_marquardt, pose_matrix, pose_vector,
+)
 
 MIN_VIEWS = 6
 MIN_TILT_SPREAD_DEG = 8.0
+MIN_LEAN_SPREAD_DEG = 3.0  # constant leans put the normals on a cone: mount and table offset become collinear
 ANGLE_WEIGHT_M = 0.6  # inverse-noise weight on angular residuals (rad -> m): 0.5 mm distance / 0.05 deg normal ~ 0.57 m
 
 
@@ -32,6 +35,9 @@ class PlaneFit:
     plane: tuple
     residuals: dict
     tilt_spread_deg: float
+    lean_spread_deg: float
+    translation_sigma_mm: float  # 1-sigma of the mount translation (norm of the three std devs); a report, not a gate
+    offset_sigma_mm: float  # 1-sigma of the table offset
 
 
 def table_plane_lab():
@@ -65,14 +71,38 @@ def _gripper_normals(views, normal):
     return np.array([view.base_from_gripper[:3, :3].T @ normal for view in views])
 
 
-def tilt_spread_deg(views):
-    """Spread of the lab table normal across the gripper frames; near zero for rolls about the normal only."""
+def _normal_spread_deg(views, index):
     normal, _ = table_plane_lab()
     a = _gripper_normals(views, normal)
-    if len(a) < 2:
+    if len(a) <= index:
         return 0.0
     singular = np.linalg.svd(a - a.mean(axis=0), compute_uv=False)
-    return float(np.degrees(singular[1] / np.sqrt(len(a))))
+    return float(np.degrees(singular[index] / np.sqrt(len(a))))
+
+
+def tilt_spread_deg(views):
+    """Spread of the lab table normal across the gripper frames; near zero for rolls about the normal only."""
+    return _normal_spread_deg(views, 1)
+
+
+def lean_spread_deg(views):
+    """Third singular value of the same normals; near zero when every view leans by about the same angle."""
+    return _normal_spread_deg(views, 2)
+
+
+def _sigmas(residuals, x):
+    """1-sigma of the mount translation (mm, norm of the three) and of the table offset (mm) at the LM solution.
+
+    ``x`` is the mount pose vector (rotation 0:3, translation 3:6), the table tilt (6:8) and the offset (8).
+    """
+    jac = central_jacobian(residuals, x)
+    r = residuals(x)
+    rms2 = float(r @ r) / max(1, len(r) - len(x))
+    normal = jac.T @ jac
+    if np.linalg.matrix_rank(normal) < len(x):
+        return float("inf"), float("inf")
+    std = np.sqrt(np.abs(np.diag(np.linalg.inv(normal) * rms2)))
+    return float(np.linalg.norm(std[3:6]) * 1000), float(std[8] * 1000)
 
 
 def _tilted(normal_lab, tilt):
@@ -88,6 +118,10 @@ def solve_plane_hand_eye(views):
     if spread < MIN_TILT_SPREAD_DEG:
         raise ValueError(f"Views lack tilt diversity: spread {spread:.2f} deg < {MIN_TILT_SPREAD_DEG} deg; "
                          "tilt the wrist toward several directions, not only roll or translate it.")
+    lean = lean_spread_deg(used)
+    if lean < MIN_LEAN_SPREAD_DEG:
+        raise ValueError(f"Views lack lean diversity: spread {lean:.2f} deg < {MIN_LEAN_SPREAD_DEG} deg; "
+                         "mix small and large wrist leans (e.g. 15 and 45 deg), not one lean angle in every direction.")
 
     normal_lab, _ = table_plane_lab()
     measured = np.array([np.asarray(view.normal_camera, dtype=float) for view in used])
@@ -120,5 +154,7 @@ def solve_plane_hand_eye(views):
     x, _ = levenberg_marquardt(residuals, np.concatenate((pose_vector(initial), [0.0, 0.0, solution[3]])))
     mount, plane = pose_matrix(x[:6]), (_tilted(normal_lab, x[6:8]), float(x[8]))
 
+    translation_sigma_mm, offset_sigma_mm = _sigmas(residuals, x)
+
     report = {view.name: plane_residual(view, mount, plane) for view in used}
-    return PlaneFit(mount, plane, report, spread)
+    return PlaneFit(mount, plane, report, spread, lean, translation_sigma_mm, offset_sigma_mm)

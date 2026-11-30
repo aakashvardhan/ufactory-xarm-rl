@@ -28,6 +28,10 @@ def test_selection_adopts_a_mount_that_improves_the_heldout_poses():
     assert plane["fitted"]["median_angle_deg"] < plane["existing"]["median_angle_deg"]
     assert pixels["fitted_lab_base"]["median_px"] < pixels["existing"]["median_px"]
     assert abs(report["base_in_plane"]["dx_mm"]) < 1.0
+    fit_block = report["plane_fit"]
+    assert fit_block["lean_spread_deg"] > 3 and fit_block["translation_sigma_mm"] < 5 and fit_block["offset_sigma_mm"] < 5
+    for key in ("lean_spread_deg", "translation_sigma_mm", "offset_sigma_mm"):
+        assert candidate["gripper_cam"]["fit"][key] == fit_block[key]
     validate_optics(candidate)
     fitted = np.asarray(candidate["gripper_cam"]["color_to_gripper_opencv"])
     np.testing.assert_allclose(bench_from_gripper(candidate["studio_pose"]["tcp_mm_deg"], CONTROLLER) @ fitted,
@@ -38,6 +42,20 @@ def test_selection_adopts_a_mount_that_improves_the_heldout_poses():
 
 def test_selection_keeps_the_existing_mount_when_only_training_improves():
     report, candidate = evaluate(perturb(EXISTING, mm=8, deg=3), EXISTING)
+    assert report["selected"] == "existing" and candidate is None
+
+
+def test_selection_keeps_the_existing_mount_when_heldout_pixels_veto_a_better_plane():
+    truth = perturb(EXISTING, mm=8, deg=3)
+    train = synthetic_plane_views(truth, normal_noise_deg=0.05, distance_noise_mm=0.5)[:10]
+    held = synthetic_plane_views(truth)[10:]  # the held-out planes favour the fitted mount ...
+    marks = {**synthetic_landmarks(train, truth, bench_from_base_lab()),
+             **synthetic_landmarks(held, EXISTING, bench_from_base_lab(), seed=3)}  # ... the pixels the existing one
+    report, candidate = evaluate_plane_fit(train, held, EXISTING, ACT_CAMERA_OPTICS, CONTROLLER, STAMP, landmarks=marks)
+    plane, pixels = report["heldout_plane_pooled"], report["heldout_px_pooled"]
+    assert plane["fitted"]["median_angle_deg"] < plane["existing"]["median_angle_deg"]
+    assert plane["fitted"]["median_abs_distance_mm"] < plane["existing"]["median_abs_distance_mm"]
+    assert pixels["fitted_lab_base"]["median_px"] > pixels["existing"]["median_px"]
     assert report["selected"] == "existing" and candidate is None
 
 

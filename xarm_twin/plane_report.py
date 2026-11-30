@@ -133,6 +133,9 @@ def evaluate_plane_fit(train, heldout, existing, optics, controller, captured_at
             "table_tilt_deg": normal_angle_deg(normal, lab_normal),
             "table_offset_minus_lab_mm": float((offset - lab_offset) * 1000),
             "tilt_spread_deg": fit.tilt_spread_deg,
+            "lean_spread_deg": fit.lean_spread_deg,
+            "translation_sigma_mm": fit.translation_sigma_mm,
+            "offset_sigma_mm": fit.offset_sigma_mm,
             "train_residuals": fit.residuals,
             "delta_from_existing": {"mm": delta_mm, "deg": delta_deg},
         },
@@ -153,6 +156,7 @@ def evaluate_plane_fit(train, heldout, existing, optics, controller, captured_at
                                       @ mount).tolist()
     wrist["fit"] = {"method": "wrist-depth table plane", "views": len(fit.residuals),
                     "heldout": len(rows["fitted"]), "tilt_spread_deg": fit.tilt_spread_deg,
-                    "heldout_plane_pooled": plane_pooled}
+                    "lean_spread_deg": fit.lean_spread_deg, "translation_sigma_mm": fit.translation_sigma_mm,
+                    "offset_sigma_mm": fit.offset_sigma_mm, "heldout_plane_pooled": plane_pooled}
     validate_optics(candidate)
     return report, candidate

@@ -2,7 +2,9 @@ import numpy as np
 import pytest
 
 from calibration_fixtures import EXISTING, perturb, rotation, synthetic_plane_views
-from xarm_twin.plane_hand_eye import solve_plane_hand_eye, table_plane_lab
+from xarm_twin.plane_hand_eye import (
+    MIN_LEAN_SPREAD_DEG, MIN_TILT_SPREAD_DEG, lean_spread_deg, solve_plane_hand_eye, table_plane_lab, tilt_spread_deg,
+)
 from xarm_twin.wrist_calibration import pose_delta
 
 
@@ -32,6 +34,25 @@ def test_plane_solve_recovers_mount_and_table_from_tilted_views():
 def test_plane_solve_refuses_views_without_tilt_diversity():
     with pytest.raises(ValueError, match="tilt diversity"):
         solve_plane_hand_eye(synthetic_plane_views(EXISTING, tilt=False))
+
+
+def test_plane_solve_refuses_views_that_all_lean_by_the_same_angle():
+    # Constant leans put the gripper-frame normals on one cone: the mount translation along its axis and the
+    # table offset become collinear, although the tilt spread passes.
+    views = synthetic_plane_views(perturb(EXISTING, mm=8, deg=3), leans_deg=20,
+                                  normal_noise_deg=0.05, distance_noise_mm=0.5)
+    assert tilt_spread_deg(views) > MIN_TILT_SPREAD_DEG and lean_spread_deg(views) < MIN_LEAN_SPREAD_DEG
+    with pytest.raises(ValueError, match="lean diversity"):
+        solve_plane_hand_eye(views)
+
+
+def test_plane_fit_reports_lean_spread_and_one_sigma_uncertainty():
+    truth = perturb(EXISTING, mm=8, deg=3)
+    views = synthetic_plane_views(truth, normal_noise_deg=0.05, distance_noise_mm=0.5)
+    fit = solve_plane_hand_eye(views)
+    assert fit.lean_spread_deg > MIN_LEAN_SPREAD_DEG and fit.lean_spread_deg == pytest.approx(lean_spread_deg(views))
+    assert np.isfinite(fit.translation_sigma_mm) and 0 < fit.translation_sigma_mm < 5
+    assert np.isfinite(fit.offset_sigma_mm) and 0 < fit.offset_sigma_mm < 5
 
 
 def test_plane_solve_needs_at_least_six_views():
