@@ -112,7 +112,6 @@ async function capture(output, rgbd) {
             }
             throw new Error("Camera capture timed out.");
         }
-        record(await read());
         await runWhileRecording(["scripts/act_pipeline.py", "cameras", "--seconds", "2",
             "--capture", path.join(output, "cameras"), "--report", path.join(output, "camera-report.jsonl")], 80);
         if (rgbd) {
