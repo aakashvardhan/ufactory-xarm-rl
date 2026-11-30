@@ -29,6 +29,7 @@ CAMERA = "gripper_cam"
 MAX_ASSESS_HZ = 10
 MIN_BEEP_PERIOD_S = 0.5
 STALE_S = 0.5
+MIN_WIDTH = 20  # narrowest console line; a smaller width never slices from the end
 BEEPS = {"warn": (1500, 80), "stop": (2500, 200)}  # Hz, ms
 
 
@@ -42,6 +43,7 @@ def format_line(reading):
 
 def render_status(reading, width):
     """The console line cut to ``width`` and padded to it, so it fully overwrites any earlier line."""
+    width = max(MIN_WIDTH, width)
     return format_line(reading)[:width].ljust(width)
 
 
@@ -121,7 +123,8 @@ def run(args, config, config_sha):
                 depth = np.asanyarray(latest.get_data()).astype(np.float64) * scale
                 reading = assess(depth, intrinsics, depth_to_color, rotation_deg, fingertip, config)
                 number, stamp = latest.get_frame_number(), latest.get_timestamp()
-            print("\r" + format_line(reading).ljust(78), end="", flush=True)
+            width = shutil.get_terminal_size().columns - 1  # re-read each update so a resized window is honoured
+            print("\r" + render_status(reading, width), end="", flush=True)
             if reading.status in BEEPS and now - last_beep >= MIN_BEEP_PERIOD_S:
                 beep(reading.status)
                 last_beep = now
