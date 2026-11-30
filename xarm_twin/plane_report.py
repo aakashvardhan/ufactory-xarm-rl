@@ -129,8 +129,7 @@ def evaluate_plane_fit(train, heldout, existing, optics, controller, captured_at
         fitted_wins = fitted_wins and px_pooled["fitted_lab_base"]["median_px"] <= px_pooled["existing"]["median_px"]
     meets_target = None
     if px_pooled:
-        chosen = "fitted_lab_base" if fitted_wins else "existing"
-        meets_target = bool(px_pooled[chosen]["median_px"] <= TARGET_MEDIAN_PX)
+        meets_target = bool(px_pooled["fitted_lab_base"]["median_px"] < TARGET_MEDIAN_PX)
 
     lab_normal, lab_offset = lab_plane
     normal, offset = fit.plane
