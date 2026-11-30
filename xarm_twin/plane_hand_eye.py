@@ -48,6 +48,19 @@ def predict_plane(base_from_gripper, gripper_from_camera, plane):
     return camera[:3, :3].T @ normal, float(normal @ camera[:3, 3] + offset)
 
 
+def normal_angle_deg(a, b):
+    """Angle in degrees between two unit normals."""
+    return float(np.degrees(np.arccos(np.clip(np.asarray(a, dtype=float) @ np.asarray(b, dtype=float), -1, 1))))
+
+
+def plane_residual(view, gripper_from_camera, plane):
+    """Normal angle (deg) and signed predicted - measured distance (mm) of ``view`` under a mount and base-frame plane."""
+    normal_pred, distance_pred = predict_plane(view.base_from_gripper, gripper_from_camera, plane)
+    measured = np.asarray(view.normal_camera, dtype=float)
+    return {"angle_deg": normal_angle_deg(normal_pred, measured / np.linalg.norm(measured)),
+            "distance_mm": float((distance_pred - float(view.distance_m)) * 1000)}
+
+
 def _gripper_normals(views, normal):
     return np.array([view.base_from_gripper[:3, :3].T @ normal for view in views])
 
@@ -107,9 +120,5 @@ def solve_plane_hand_eye(views):
     x, _ = levenberg_marquardt(residuals, np.concatenate((pose_vector(initial), [0.0, 0.0, solution[3]])))
     mount, plane = pose_matrix(x[:6]), (_tilted(normal_lab, x[6:8]), float(x[8]))
 
-    report = {}
-    for view, normal_meas, distance_meas in zip(used, measured, distances, strict=True):
-        normal_pred, distance_pred = predict_plane(view.base_from_gripper, mount, plane)
-        report[view.name] = {"angle_deg": float(np.degrees(np.arccos(np.clip(normal_pred @ normal_meas, -1, 1)))),
-                             "distance_mm": float((distance_pred - distance_meas) * 1000)}
+    report = {view.name: plane_residual(view, mount, plane) for view in used}
     return PlaneFit(mount, plane, report, spread)
