@@ -31,6 +31,7 @@ MIN_BEEP_PERIOD_S = 0.5
 STALE_S = 0.5
 MIN_WIDTH = 20  # narrowest console line; a smaller width never slices from the end
 BEEPS = {"warn": (1500, 80), "stop": (2500, 200)}  # Hz, ms
+STOPPED = "MONITOR STOPPED - no clearance reading"
 
 
 def format_line(reading):
@@ -41,19 +42,31 @@ def format_line(reading):
     return f"{line} | {reading.reason}" if reading.reason else line
 
 
-def render_status(reading, width):
-    """The console line cut to ``width`` and padded to it, so it fully overwrites any earlier line."""
+def render_line(text, width):
+    """``text`` cut to ``width`` and padded to it, so it fully overwrites any earlier line."""
     width = max(MIN_WIDTH, width)
-    return format_line(reading)[:width].ljust(width)
+    return text[:width].ljust(width)
 
 
-def beep(status):
-    """Play the warning tone off the main thread so a long tone never delays the next assessment."""
+def render_status(reading, width):
+    """The console status line at ``width``."""
+    return render_line(format_line(reading), width)
+
+
+def console_width():
+    return shutil.get_terminal_size().columns - 1  # re-read each time so a resized window is honoured
+
+
+def beep(status, wait=False):
+    """Play the tone off the main thread so a long tone never delays the next assessment; ``wait`` blocks."""
     try:
         import winsound
     except ImportError:
         return
     frequency, duration = BEEPS[status]
+    if wait:
+        winsound.Beep(frequency, duration)
+        return
     threading.Thread(target=winsound.Beep, args=(frequency, duration), daemon=True).start()
 
 
@@ -84,24 +97,26 @@ def run(args, config, config_sha):
     depth_to_color = (np.asarray(extrinsic["rotation_column_major"], dtype=float).reshape(3, 3, order="F"),
                       np.asarray(extrinsic["translation_m"], dtype=float))
     rotation_deg = optics["usb_to_act_rotation_deg"]
-    fingertip = fingertip_in_camera(optics["color_to_gripper_opencv"], config.fingertip_in_gripper_m)
+    fingertip = np.atleast_2d(fingertip_in_camera(optics["color_to_gripper_opencv"], config.fingertip_in_gripper_m))
     width, height, fps = args.depth_profile
 
+    if args.log:
+        Path(args.log).parent.mkdir(parents=True, exist_ok=True)
     log = open(args.log, "a", encoding="utf-8") if args.log else None
     read_key = key_reader(args.until_enter)
     pipe = rs.pipeline(rs.context())
     rs_config = rs.config()
     rs_config.enable_device(CAMERAS[CAMERA])
     rs_config.enable_stream(rs.stream.depth, width, height, rs.format.z16, fps)
-    started = False
+    started = crashed = False
     try:
         profile = pipe.start(rs_config)
         started = True
         lens = profile.get_stream(rs.stream.depth).as_video_stream_profile().get_intrinsics()
         intrinsics = (lens.fx, lens.fy, lens.ppx, lens.ppy)
         scale = profile.get_device().first_depth_sensor().get_depth_scale()
-        print(f"Wrist depth {width}x{height}@{fps}, fingertip in camera "
-              f"{np.round(fingertip, 4).tolist()} m. Esc/q/Ctrl+C to stop.", flush=True)
+        print(f"Wrist depth {width}x{height}@{fps}; clearance is the lowest of {len(fingertip)} gripper point(s), "
+              f"in camera {np.round(fingertip, 4).tolist()} m. Esc/q/Ctrl+C to stop.", flush=True)
         begin = last_assess = last_beep = last_frame = time.monotonic()
         latest = None
         while True:
@@ -123,8 +138,7 @@ def run(args, config, config_sha):
                 depth = np.asanyarray(latest.get_data()).astype(np.float64) * scale
                 reading = assess(depth, intrinsics, depth_to_color, rotation_deg, fingertip, config)
                 number, stamp = latest.get_frame_number(), latest.get_timestamp()
-            width = shutil.get_terminal_size().columns - 1  # re-read each update so a resized window is honoured
-            print("\r" + render_status(reading, width), end="", flush=True)
+            print("\r" + render_status(reading, console_width()), end="", flush=True)
             if reading.status in BEEPS and now - last_beep >= MIN_BEEP_PERIOD_S:
                 beep(reading.status)
                 last_beep = now
@@ -134,17 +148,22 @@ def run(args, config, config_sha):
                                       "clearance_mm": reading.clearance_mm,
                                       "camera_distance_mm": reading.camera_distance_mm,
                                       "valid_fraction": reading.valid_fraction, "reason": reading.reason,
-                                      "detail": reading.detail,
+                                      "detail": reading.detail, "points": len(fingertip),
                                       "config_sha256": config_sha}) + "\n")
                 log.flush()
     except KeyboardInterrupt:
         pass
+    except Exception:
+        crashed = True
+        raise
     finally:
         if started:
             pipe.stop()
         if log:
             log.close()
-        print(flush=True)
+        print("\r" + render_line(STOPPED, console_width()), flush=True)  # never leave a stale OK on screen
+        if crashed:
+            beep("stop", wait=True)
 
 
 def main():

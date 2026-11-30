@@ -117,7 +117,7 @@ async function capture(output, rgbd) {
         if (rgbd) {
             await runWhileRecording(["scripts/diagnostics/inspect_cameras.py", "--sdk-path", "logs/camera_sdk",
                 "--output", path.join(output, "rgbd"), "--probe-frames", "--rgb-size", "640", "480",
-                "--save-rgbd-samples", "30"], 200);
+                "--save-rgbd-samples", "30", "--warmup-frames", "15"], 200);
         }
         await screenshot("studio-after.png");
     } finally {
