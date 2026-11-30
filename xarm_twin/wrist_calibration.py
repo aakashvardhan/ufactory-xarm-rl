@@ -80,10 +80,15 @@ def score_pixels(predicted, observed):
             "median_dy_px": float(np.median(shift[:, 1]))}
 
 
+def central_jacobian(residuals, x):
+    """Central-difference Jacobian (step 1e-6) of ``residuals`` at ``x``; the one ``levenberg_marquardt`` uses."""
+    return np.column_stack([(residuals(x + e) - residuals(x - e)) / 2e-6 for e in np.eye(len(x)) * 1e-6])
+
+
 def levenberg_marquardt(residuals, x, iterations=200):
     r = residuals(x); cost = r @ r; damping = 1e-3
     for _ in range(iterations):
-        jac = np.column_stack([(residuals(x + e) - residuals(x - e)) / 2e-6 for e in np.eye(len(x)) * 1e-6])
+        jac = central_jacobian(residuals, x)
         normal = jac.T @ jac
         step = np.linalg.solve(normal + damping * np.diag(np.diag(normal)), -jac.T @ r)
         trial = residuals(x + step)
