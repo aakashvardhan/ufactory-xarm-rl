@@ -6,6 +6,7 @@ Read-only: it never commands an arm, never writes inside a capture directory and
 """
 
 import argparse
+from collections import Counter
 import csv
 import hashlib
 import json
@@ -37,23 +38,62 @@ def hashed(paths):
     return {str(path): sha256(path) for path in paths if Path(path).is_file()}
 
 
+def duplicate_capture_names(captures):
+    """Basenames used by more than one capture argument; every record and output file is keyed by basename."""
+    counts = Counter(Path(capture).name for capture in captures)
+    return sorted(name for name, count in counts.items() if count > 1)
+
+
+def check_same_pose(rgb_sample, rgbd_studio):
+    """Refuse a capture whose arm moved between the RGB window (landmarks) and the RGB-D window (pose, plane)."""
+    for key in ("joints_deg", "tcp_mm_deg"):
+        if [float(value) for value in rgb_sample[key]] != [float(value) for value in rgbd_studio[key]]:
+            raise ValueError(f"The arm moved between the RGB and RGB-D captures ({key} differs: "
+                             f"{rgb_sample[key]} vs {rgbd_studio[key]}).")
+
+
 def load_view(capture, controller_path, status, heldout):
-    """One capture as a ``PlaneView`` plus its record for ``fit.json``; ``None`` when a training plane fails."""
+    """One capture as a ``PlaneView``, its ``fit.json`` record, its RGB-D pose and its RGB Studio sample.
+
+    The view is ``None`` when a training plane fails; the RGB sample is ``None`` without ``cameras/capture.json``.
+    """
     pose = load_rgbd_pose(capture, controller_path)
+    rgb_sample = None
+    if (capture / "cameras" / "capture.json").is_file():
+        rgb_sample = select_stationary_pose(capture)[2]["studio_sample"]
+        check_same_pose(rgb_sample, pose.studio)
     pose_matrix = base_from_gripper(pose.studio["tcp_mm_deg"], status)
+    probe = pose.probes.get(CAMERAS["gripper_cam"], {})
+    depth = pose.rgbd_root / probe.get("raw_rgbd_samples", f"{CAMERAS['gripper_cam']}_rgbd.npz")
     record = {"capture": str(capture), "started_at_utc": pose.started_at_utc, "studio": pose.studio,
               "base_from_gripper": pose_matrix.tolist(),
-              "files": hashed([capture / "studio-pose.jsonl", capture / "rgbd" / "cameras.json"])}
+              "files": hashed([capture / "studio-pose.jsonl", capture / "rgbd" / "cameras.json", depth])}
     try:
         plane = table_plane_observation(pose.rgbd_root, pose.probes[CAMERAS["gripper_cam"]])
     except ValueError as error:
         record["failure"] = str(error)
         if not heldout:
-            return None, record, pose
-        return PlaneView(capture.name, pose_matrix, None, None, pose.studio), record, pose
+            return None, record, pose, rgb_sample
+        return PlaneView(capture.name, pose_matrix, None, None, pose.studio), record, pose, rgb_sample
     record["plane"] = {"normal": plane.normal.tolist(), "distance_m": plane.distance_m,
                        "check_rms_mm": plane.check_rms_mm, "samples": plane.samples}
-    return PlaneView(capture.name, pose_matrix, plane.normal, plane.distance_m, pose.studio), record, pose
+    return PlaneView(capture.name, pose_matrix, plane.normal, plane.distance_m, pose.studio), record, pose, rgb_sample
+
+
+def load_capture(capture, controller_path, status, heldout):
+    """``load_view`` with the capture path named in any refusal (non-stationary, unbracketed, moved)."""
+    try:
+        return load_view(capture, controller_path, status, heldout)
+    except ValueError as error:
+        raise ValueError(f"{capture}: {error}") from error
+
+
+def fail(output, result, error):
+    """Write ``fit.json`` with the error and exit non-zero."""
+    result["error"] = str(error)
+    output.mkdir(parents=True, exist_ok=False)
+    (output / "fit.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    raise SystemExit(f"Fit failed: {error} (details in {output / 'fit.json'})")
 
 
 def write_residuals(path, view, marks, existing, report, isaac):
@@ -81,14 +121,27 @@ def main():
     args = parser.parse_args()
     if args.output.exists():
         parser.error(f"{args.output} already exists; choose a new output directory.")
+    duplicates = duplicate_capture_names([*args.train, *args.heldout])
+    if duplicates:
+        parser.error(f"captures must have distinct basenames across --train and --heldout: {', '.join(duplicates)}")
 
     status = json.loads(args.controller.read_text(encoding="utf-8"))["status"]
     existing = np.asarray(ACT_CAMERA_OPTICS["gripper_cam"]["color_to_gripper_opencv"])
     train, held, poses, failures, landmarks, isaac = [], [], {}, {}, {}, {}
     started = []
+    result = {"inputs": {"train": [str(p) for p in args.train], "heldout": [str(p) for p in args.heldout],
+                         "controller": {"path": str(args.controller), "sha256": sha256(args.controller)},
+                         "optics": {"path": str(OPTICS_PATH), "sha256": sha256(OPTICS_PATH)},
+                         "captured_at_utc": None},
+              "poses": poses, "failures": failures}
     for heldout, captures in ((False, args.train), (True, args.heldout)):
         for capture in captures:
-            view, record, pose = load_view(capture, args.controller, status, heldout)
+            try:
+                view, record, pose, rgb_sample = load_capture(capture, args.controller, status, heldout)
+            except ValueError as error:  # logged and skipped; the solve still enforces its minimum view count
+                poses[capture.name] = {"capture": str(capture), "failure": str(error)}
+                failures[capture.name] = str(error)
+                continue
             poses[capture.name] = record
             if "failure" in record:
                 failures[capture.name] = record["failure"]
@@ -104,24 +157,20 @@ def main():
             audit_path = capture.parent / f"{capture.name}-render" / "pose-audit.json"
             if heldout and audit_path.is_file():
                 audit = json.loads(audit_path.read_text(encoding="utf-8"))
-                check_render(audit, select_stationary_pose(capture)[2]["studio_sample"])
+                try:  # without cameras/capture.json there is no RGB sample, so the audit cannot match
+                    check_render(audit, rgb_sample)
+                except ValueError as error:
+                    fail(args.output, result, f"{capture}: {error}")
                 isaac[view.name] = np.asarray(audit["simulated_cameras"]["gripper_cam"]["color_to_bench_opencv"])
                 record["files"].update(hashed([audit_path]))
 
-    stamp = max(started)
-    result = {"inputs": {"train": [str(p) for p in args.train], "heldout": [str(p) for p in args.heldout],
-                         "controller": {"path": str(args.controller), "sha256": sha256(args.controller)},
-                         "optics": {"path": str(OPTICS_PATH), "sha256": sha256(OPTICS_PATH)},
-                         "captured_at_utc": stamp},
-              "poses": poses, "failures": failures}
+    stamp = max(started) if started else None
+    result["inputs"]["captured_at_utc"] = stamp
     try:
         report, candidate = evaluate_plane_fit(train, held, existing, ACT_CAMERA_OPTICS, status, stamp,
                                                landmarks=landmarks, isaac=isaac)
     except ValueError as error:
-        result["error"] = str(error)
-        args.output.mkdir(parents=True, exist_ok=False)
-        (args.output / "fit.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-        raise SystemExit(f"Fit failed: {error} (details in {args.output / 'fit.json'})")
+        fail(args.output, result, error)
 
     args.output.mkdir(parents=True, exist_ok=False)
     for view in held:
