@@ -16,8 +16,8 @@ sys.path.insert(0, str(ROOT))
 from scripts.diagnostics.fit_camera_mounts import (
     Capture, descriptor_matches, historical_reference, intrinsic_matrix, pixels_to_plane, project_2d, texture_map,
 )
-from xarm_twin import cameras, lab
 from xarm_twin.act_data import ACT_CAMERA_OPTICS, CAMERAS, act_camera_intrinsics
+from xarm_twin.wrist_calibration import bench_from_gripper
 
 
 def read_json(path):
@@ -32,17 +32,8 @@ def read_rgb(path):
 
 
 def studio_prediction(studio_sample, controller):
-    offset = np.asarray(controller["xarm_tcp_offset"])
-    if np.any(controller["xarm_world_offset"]) or np.any(offset[3:]):
-        raise ValueError("Studio pose comparison requires zero world offset and a translation-only TCP offset.")
-    tcp = np.asarray(studio_sample["tcp_mm_deg"])
-    rx, ry, rz = (cv2.Rodrigues(angle * axis)[0] for angle, axis in zip(np.radians(tcp[3:]), np.eye(3), strict=True))
-    rotation = rz @ ry @ rx
-    base = np.asarray(cameras.quat_matrix(lab.ROBOT_QUAT))
-    flange = np.eye(4)
-    flange[:3, :3] = base @ rotation
-    flange[:3, 3] = np.asarray(lab.ROBOT_POS) + base @ ((tcp[:3] - rotation @ offset[:3]) / 1000)
-    return flange @ np.asarray(ACT_CAMERA_OPTICS["gripper_cam"]["color_to_gripper_opencv"])
+    return bench_from_gripper(studio_sample["tcp_mm_deg"], controller) @ np.asarray(
+        ACT_CAMERA_OPTICS["gripper_cam"]["color_to_gripper_opencv"])
 
 
 def references(archive, parked_top):

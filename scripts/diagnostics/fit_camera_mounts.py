@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT))
 
 from xarm_twin import cameras, lab
 from xarm_twin.act_data import CAMERAS, USB_TO_ACT_ROTATION_DEG, orient_usb_rgb
+from xarm_twin.wrist_calibration import bench_from_gripper
 
 MIN_DEPTH_M = 0.20
 MAX_DEPTH_M = 1.30
@@ -254,14 +255,7 @@ def studio_mount(studio_path, controller_path, probes):
     if np.any(status["xarm_world_offset"]) or np.any(tcp_offset[3:]):
         raise ValueError("This calibration requires zero world offsets and a translation-only TCP.")
     pose = before[-1]
-    angles = np.radians(pose["tcp_mm_deg"][3:])
-    rx, ry, rz = (cv2.Rodrigues(angle * axis)[0] for angle, axis in zip(angles, np.eye(3), strict=True))
-    rotation = rz @ ry @ rx
-    robot_base = np.asarray(cameras.quat_matrix(lab.ROBOT_QUAT))
-    mount = np.eye(4)
-    mount[:3, :3] = robot_base @ rotation
-    mount[:3, 3] = np.asarray(lab.ROBOT_POS) + robot_base @ ((np.asarray(pose["tcp_mm_deg"][:3])
-                                                            - rotation @ tcp_offset[:3]) / 1000)
+    mount = bench_from_gripper(pose["tcp_mm_deg"], status)
     return mount, {"joints_deg": pose["joints_deg"], "tcp_mm_deg": pose["tcp_mm_deg"],
                    "stationary_samples": len(window), "capture_window_s": (last - first) / 1000}
 
