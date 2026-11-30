@@ -1,0 +1,72 @@
+{
+    "schema_version":  1,
+    "robot_ip":  "192.168.1.220",
+    "saved_at_utc":  "2026-11-13T22:36:27.7892488+00:00",
+    "queries":  [
+                    {
+                        "cmd":  "xarm_get_gripper_version",
+                        "data":  {
+                                     "userId":  "test",
+                                     "version":  "xarm7"
+                                 },
+                        "id":  "hardware-gripper-version"
+                    },
+                    {
+                        "cmd":  "xarm_get_gripper_position",
+                        "data":  {
+                                     "autoClearError":  false,
+                                     "userId":  "test",
+                                     "version":  "xarm7"
+                                 },
+                        "id":  "hardware-gripper-position"
+                    }
+                ],
+    "responses":  {
+                      "hardware-gripper-position":  {
+                                                        "message":  {
+                                                                        "type":  "response",
+                                                                        "code":  0,
+                                                                        "data":  553,
+                                                                        "id":  "hardware-gripper-position"
+                                                                    },
+                                                        "received_at_utc":  "2026-11-13T22:36:27.7872491+00:00"
+                                                    },
+                      "hardware-gripper-version":  {
+                                                       "message":  {
+                                                                       "type":  "response",
+                                                                       "code":  0,
+                                                                       "data":  {
+                                                                                    "gripper_version":  "5.2.1"
+                                                                                },
+                                                                       "id":  "hardware-gripper-version"
+                                                                   },
+                                                       "received_at_utc":  "2026-11-13T22:36:27.7762475+00:00"
+                                                   }
+                  },
+    "identity_reports":  [
+                             {
+                                 "message":  {
+                                                 "type":  "report",
+                                                 "cmd":  "devices_info_report",
+                                                 "data":  {
+                                                              "is_old_protocol":  false,
+                                                              "xarm_port_baudrate":  921600,
+                                                              "xarm_sn":  "XS130512J56A03",
+                                                              "control_box_sn":  "AC130401A60008",
+                                                              "core_version":  "2.7.0",
+                                                              "xarm_port_serial_number":  null,
+                                                              "xarm_version":  "2.7.1",
+                                                              "server_is_init":  false,
+                                                              "server_is_xarm":  true,
+                                                              "xarm_port_name":  "192.168.1.220",
+                                                              "server_is_debian":  false
+                                                          }
+                                             },
+                                 "received_at_utc":  "2026-11-13T22:36:27.7692477+00:00"
+                             }
+                         ],
+    "mutating_commands_sent":  [
+
+                               ],
+    "automatic_error_clear_requested":  false
+}

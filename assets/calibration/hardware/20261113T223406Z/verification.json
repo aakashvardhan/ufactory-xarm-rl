@@ -1,0 +1,199 @@
+{
+  "schema_version": 1,
+  "prepared_at_utc": "2026-11-13T22:38:41.451597+00:00",
+  "overall_status": "partial_verification_physical_checks_pending",
+  "scope": "Live controller settings, gripper queries, USB camera inventory and short frame probes; historical photographs and project configuration reviewed.",
+  "robot": {
+    "identity_status": "live_controller_reported",
+    "ip": "192.168.1.220",
+    "model": "xarm7",
+    "axes": 7,
+    "arm_serial": "XS130512J56A03",
+    "control_box_serial": "AC130401A60008",
+    "firmware": "2.7.1",
+    "studio_core_version": "2.7.0",
+    "physical_label_and_serial_pair_verification": "pending",
+    "simulation_robot": false,
+    "error_code": 0,
+    "warn_code": 0
+  },
+  "mounting": {
+    "status": "configured_and_historically_visualized_not_physically_tested",
+    "controller_mount_degrees": [
+      0.0,
+      0.0
+    ],
+    "controller_gravity_direction": [
+      0.0,
+      0.0,
+      -1.0
+    ],
+    "configured_interpretation": "upright floor/table mounting",
+    "photo_observation": "Historical IMG_2472.jpeg and IMG_2475.jpeg show an upright arm on a slotted mounting plate.",
+    "scene_base_xy_m": [
+      0.701,
+      0
+    ],
+    "scene_base_yaw_deg": 180,
+    "scene_xy_yaw_status": "authored_scene_parameters_not_survey_verified"
+  },
+  "gripper": {
+    "status": "live_read_queries_succeeded",
+    "selected_controller_type": "gripper",
+    "enabled_at_controller_snapshot": false,
+    "firmware": "5.2.1",
+    "position_controller_units": 553,
+    "jaw_gap_mm": null,
+    "model_serial_label_verified": false,
+    "error_code_at_controller_snapshot": 0,
+    "opening_motion_and_grasp_function_tested": false
+  },
+  "camera_inventory_file": "cameras.json",
+  "camera_roles": {
+    "134322070512": {
+      "role": "overhead",
+      "status": "inferred_pending_operator_confirmation",
+      "evidence": [
+        "Current wide view includes arm, table, A and B.",
+        "Prior tabletop_scan.json associates this serial with the overhead scan."
+      ]
+    },
+    "250122074608": {
+      "role": "wrist",
+      "status": "inferred_pending_operator_confirmation",
+      "evidence": [
+        "Current close view of A, table and a finger at the image edge.",
+        "Historical IMG_2472.jpeg shows a wrist-mounted camera."
+      ]
+    }
+  },
+  "camera_firmware_versions_differ": true,
+  "camera_probe_limitations": "Sequential short RGB/depth probes prove basic operation at requested profiles, not simultaneous USB bandwidth, synchronization, geometric accuracy or long-term cable reliability. Framesets may reuse a frame from one stream.",
+  "sdk_package_version": "2.59.1.11053 (workspace logs/camera_sdk distribution)",
+  "brackets": {
+    "status": "presence_visualized_mechanical_verification_pending",
+    "wrist": "Slotted metal camera bracket visible in historical IMG_2472.jpeg and current overhead RGB.",
+    "overhead": "Tarion-branded articulated desk-clamp stand and ball head visible in historical IMG_2472.jpeg/IMG_2475.jpeg.",
+    "exact_bracket_model_material_mass_and_fastener_torque": null
+  },
+  "cables": {
+    "status": "basic_links_operational_physical_inspection_pending",
+    "evidence": "Controller, gripper queries and each camera stream responded. Historical images show sleeved arm cabling and an external overhead USB cable.",
+    "insulation_retention_strain_relief_and_swept_clearance_verified": false
+  },
+  "payload": {
+    "status": "configured_preset_actual_assembly_unmeasured",
+    "configured_mass_kg": 0.82,
+    "configured_com_mm": [
+      0.0,
+      0.0,
+      48.0
+    ],
+    "com_frame": "default tool frame at flange centre",
+    "matches_vendor_gripper_preset": true,
+    "wrist_camera_bracket_fasteners_and_object_inclusion_verified": false,
+    "actual_assembled_mass_kg": null,
+    "actual_assembled_com_mm": null,
+    "simulation_constants_match_controller_settings": true,
+    "simulation_mass_application": "TCP_LOAD_KG and TCP_LOAD_COM are stored but are not consumed elsewhere in current project code.",
+    "reference": "https://docs.ufactory.cc/user_manual/ufactoryStudio/7.settings.html"
+  },
+  "tcp_offset": {
+    "position_mm": [
+      0.0,
+      0.0,
+      172.0
+    ],
+    "rpy_deg": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "world_offset_mm_deg": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "status": "configured_reported_not_independently_calibrated"
+  },
+  "additional_observations": [
+    {
+      "item": "collision_sensitivity",
+      "configured_value": 1,
+      "note": "Manufacturer documentation recommends not lowering below 3. Recorded for operator review; no setting changed.",
+      "reference": "https://docs.ufactory.cc/user_manual/ufactoryStudio/7.settings.html"
+    },
+    {
+      "item": "timestamps",
+      "controller_time_raw": "2026-11-14 06:36:39",
+      "host_received_at_utc": "2026-11-13T22:34:06.2969926+00:00",
+      "note": "Controller timezone/clock offset is unverified; retain both independently."
+    }
+  ],
+  "pending_checks": [
+    {
+      "id": "physical_identity_labels",
+      "status": "pending",
+      "check": "Compare the physical arm and control-box nameplates with the reported serial numbers; record gripper model and serial from its label."
+    },
+    {
+      "id": "base_mounting",
+      "status": "pending",
+      "check": "Inspect robot-to-plate fasteners and plate-to-bench attachment; verify the bench is rigid and the actual base tilt matches the upright controller setting. Record inspector and date."
+    },
+    {
+      "id": "gripper_camera_fasteners",
+      "status": "pending",
+      "check": "Inspect flange/gripper and wrist-camera bracket fasteners, slots and rigidity; record any adjustment and measurable play."
+    },
+    {
+      "id": "overhead_mounting",
+      "status": "pending",
+      "check": "Inspect the overhead C-clamp, stand joints and camera ball head for secure attachment and sag. Recheck calibration if adjusted."
+    },
+    {
+      "id": "cables_connectors",
+      "status": "pending",
+      "check": "Inspect arm/controller, gripper and USB connections, connector retention, insulation, strain relief, service loops and clearance through the intended motion range. No motion-range test was performed."
+    },
+    {
+      "id": "assembled_tool_payload",
+      "status": "pending_measurement",
+      "check": "Measure or document validated identification of the complete flange-carried assembly: gripper, wrist camera, bracket, fasteners and attached adapters; record object-loaded and unloaded conditions."
+    },
+    {
+      "id": "assembled_tool_com",
+      "status": "pending_measurement",
+      "check": "Determine the assembled-tool centre of mass in flange coordinates. Record measurement method and uncertainty, including camera/bracket asymmetry. The nominal preset alone is not evidence."
+    },
+    {
+      "id": "camera_serial_roles",
+      "status": "pending_operator_confirmation",
+      "check": "Confirm serial 134322070512 is overhead and 250122074608 is wrist; current assignments are inferred from images and prior scan."
+    }
+  ],
+  "operations": {
+    "robot_or_gripper_motion_commands_sent": [],
+    "robot_setting_changes": [],
+    "error_clears_requested": false,
+    "camera_firmware_changes": [],
+    "camera_sensor_options_explicitly_set": [],
+    "camera_streams": "Each camera temporarily opened at depth 848x480@30 and RGB 1280x720@30; both stopped after probe."
+  },
+  "sources": [
+    "controller.json",
+    "arm_reports.jsonl",
+    "arm_capture_manifest.json",
+    "gripper.json",
+    "cameras.json",
+    "134322070512_rgb.png",
+    "250122074608_rgb.png",
+    "../../../photos/IMG_2472.jpeg",
+    "../../../photos/IMG_2475.jpeg",
+    "../../tabletop_scan.json",
+    "https://docs.ufactory.cc/user_manual/ufactoryStudio/7.settings.html"
+  ]
+}

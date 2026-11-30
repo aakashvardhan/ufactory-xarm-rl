@@ -1,0 +1,425 @@
+{
+  "schema_version": 1,
+  "received_at_utc": "2026-11-13T22:34:06.2969926+00:00",
+  "device_info": {
+    "is_old_protocol": false,
+    "xarm_port_baudrate": 921600,
+    "xarm_sn": "XS130512J56A03",
+    "control_box_sn": "AC130401A60008",
+    "core_version": "2.7.0",
+    "xarm_port_serial_number": null,
+    "xarm_version": "2.7.1",
+    "server_is_init": false,
+    "server_is_xarm": true,
+    "xarm_port_name": "192.168.1.220",
+    "server_is_debian": false
+  },
+  "status": {
+    "xarm_connected": true,
+    "xarm_version": "7,7,XS1305,AC1304,v2.7.1",
+    "xarm_port_name": "192.168.1.220",
+    "xarm_printed": false,
+    "xarm_state": 2,
+    "xarm_version_number": [
+      2,
+      7,
+      1
+    ],
+    "xarm_mode": 2,
+    "xarm_collision_sensitivity": 1,
+    "xarm_teach_sensitivity": 3,
+    "xarm_tcp_load": [
+      0.82,
+      [
+        0.0,
+        0.0,
+        48.0
+      ]
+    ],
+    "xarm_tcp_offset": [
+      0.0,
+      0.0,
+      172.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "xarm_world_offset": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "xarm_gravity_direction": [
+      0.0,
+      0.0,
+      -1.0
+    ],
+    "xarm_paused": false,
+    "xarm_type": "xarm7",
+    "xarm_error_code": 0,
+    "xarm_warn_code": 0,
+    "xarm_tcp_pose": [
+      570.5,
+      -224.1,
+      68.0,
+      172.7,
+      -35.8,
+      -3.2
+    ],
+    "xarm_joint_pose": [
+      179.7,
+      -27.3,
+      -195.6,
+      63.0,
+      87.6,
+      5.0,
+      -92.2
+    ],
+    "xarm_axis_angle": [
+      163.7,
+      -7.9,
+      52.5
+    ],
+    "xarm_limit_acc": [
+      1,
+      50000
+    ],
+    "xarm_limit_velo": [
+      0,
+      1000
+    ],
+    "xarm_current_velo": 230,
+    "xarm_current_acc": 10000,
+    "xarm_limit_angle_acc": [
+      1,
+      1146
+    ],
+    "xarm_limit_angle_velo": [
+      0,
+      180
+    ],
+    "xarm_current_angle_velo": 41,
+    "xarm_current_angle_acc": 200,
+    "xarm_tcp_jerk": 7000,
+    "xarm_joint_jerk": 11459,
+    "xarm_mtbrake": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    "xarm_warn": {
+      "code": 0,
+      "desc": {
+        "en": "",
+        "cn": ""
+      },
+      "title": {
+        "en": "Normal",
+        "cn": "\u6b63\u5e38"
+      }
+    },
+    "xarm_error": {
+      "code": 0,
+      "desc": {
+        "en": "",
+        "cn": ""
+      },
+      "title": {
+        "en": "Normal",
+        "cn": "\u6b63\u5e38"
+      }
+    },
+    "xarm_servo_error": [],
+    "xarm_is_ready": true,
+    "xarm_is_verified": true,
+    "xarm_axis": 7,
+    "config": {
+      "cartesian": [
+        [
+          -1750,
+          1750
+        ],
+        [
+          -1750,
+          1750
+        ],
+        [
+          -1400,
+          2000
+        ],
+        [
+          -360.0,
+          360.0
+        ],
+        [
+          -360.0,
+          360.0
+        ],
+        [
+          -360.0,
+          360.0
+        ]
+      ],
+      "joints": [
+        [
+          -360.0,
+          360.0
+        ],
+        [
+          -117.0,
+          116.0
+        ],
+        [
+          -360.0,
+          360.0
+        ],
+        [
+          -6.0,
+          225.0
+        ],
+        [
+          -360.0,
+          360.0
+        ],
+        [
+          -97.0,
+          180.0
+        ],
+        [
+          -360.0,
+          360.0
+        ]
+      ]
+    },
+    "xarm_python": {
+      "isRunning": true,
+      "isRunProgram": false
+    },
+    "xarm_speed_percent": 1.0,
+    "xarm_acc_percent": 0.1,
+    "xarm_initial_point": [
+      -75.6,
+      1.0,
+      42.3,
+      32.6,
+      10.8,
+      -22.6,
+      -64.2
+    ],
+    "xarm_position_step": 1.0,
+    "xarm_attitude_step": 1.0,
+    "xarm_joint_step": 1.0,
+    "xarm_end_tool_type": "gripper",
+    "xarm_gripper_is_enable": false,
+    "gripper_error_code": 0,
+    "bio_gripper_error_code": 0,
+    "robotiq_error_code": 0,
+    "xarm_device_type": 7,
+    "xarm_mount_degrees": [
+      0.0,
+      0.0
+    ],
+    "current_clients_count": 3,
+    "xarm_is_connecting": false,
+    "core_updated": false,
+    "firmware_updated": false,
+    "channel": "prod",
+    "xarm_counter_val": 0,
+    "xarm_quick_access_switch": false,
+    "xarm_quick_access": [],
+    "xarm_gpio_reset_config": [
+      0,
+      0
+    ],
+    "xarm_default_tcp_acc": 2000,
+    "xarm_default_joint_acc": 1146,
+    "xarm_cgpio_states": [
+      0,
+      0,
+      256,
+      65535,
+      0,
+      0,
+      0,
+      0.01221001221001221,
+      0.0,
+      0.0,
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    "xarm_voltages": [
+      23.87,
+      23.76,
+      23.84,
+      23.84,
+      23.78,
+      23.8,
+      23.82
+    ],
+    "xarm_currents": [
+      -0.03500000014901161,
+      3.930000066757202,
+      -0.6399999856948853,
+      2.182499885559082,
+      -0.20000000298023224,
+      -0.25,
+      -0.014999999664723873
+    ],
+    "xarm_self_collision_params": [
+      1,
+      1,
+      [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    ],
+    "xarm_quick_copy_switch": false,
+    "xarm_run_package_blockly_switch": true,
+    "xarm_is_simulation_robot": false,
+    "bio_gripper_is_enabled": false,
+    "robotiq_is_activated": false,
+    "xarm_is_velocity": false,
+    "xarm_is_axis_angle": true,
+    "xarm_is_robot_arm": true,
+    "line_track_error_code": 0,
+    "xarm_other_tool_type": "ftSensor",
+    "ft_sensor": {
+      "mass": 0,
+      "ft_zero": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "version": "N/A",
+      "ft_ext_force": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mode": 0,
+      "ft_raw_force": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ft_sn": "N/A",
+      "is_install": false,
+      "axis": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "is_translate": true,
+      "ft_centroid": [
+        0,
+        0,
+        0
+      ],
+      "use_in_control": false
+    },
+    "lite6_record_mode": 0,
+    "lite6_ti2_status": 0,
+    "reduced_states": false,
+    "safe_border_states": false,
+    "xarm_end_otherCuboid_param": [
+      0,
+      0,
+      0
+    ],
+    "xarm_end_otherCylinder_param": [
+      0,
+      0
+    ],
+    "joint_exceed_axis": [],
+    "xarm_is_show_axis_angle": false,
+    "xarm_joint_torque": [],
+    "xarm_joint_radian": [],
+    "xarm_joint_speed_axis": [],
+    "xarm_servoj_speed_axis": [],
+    "xarm_motion_is_callback": false,
+    "xarm_abnormal_angle": [],
+    "reduced_tcp_boundary": [
+      9999,
+      -9999,
+      9999,
+      -9999,
+      9999,
+      -9999
+    ],
+    "xarm_time": "2026-11-14 06:36:39",
+    "report_tcp_status": true,
+    "is_cart_continuous": false,
+    "param_adjust_report_status": false,
+    "high_frequency_report_tcp": false,
+    "vacuum_gripper_version": 1,
+    "only_read": false,
+    "blockly_app_is_running": false,
+    "gcode_is_running": false,
+    "is_quick_input": false,
+    "is_move_report": true,
+    "xarm_end_otherCylinder_offset": [],
+    "xarm_end_otherCuboid_offset": [],
+    "xarm_ft_rebound_collision": [],
+    "xarm_error_time": "2026-11-13 14:58:19",
+    "is_environment_simulation": false
+  },
+  "source": "arm_reports.jsonl"
+}

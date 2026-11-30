@@ -1,0 +1,1443 @@
+{
+  "schema_version": 1,
+  "label": "cube_grasp_ready",
+  "description": "User manually positioned the arm where it can grasp the cube. Grasp capability is user-described, not automatically validated.",
+  "robot_ip": "192.168.1.220",
+  "control_url": "http://192.168.1.220:18333/control?lang=en&channel=prod",
+  "captured_at_utc": "2026-11-13T21:48:43.010850+00:00",
+  "timestamp_source": "Capture file write time; original one-shot reports did not carry per-message receipt timestamps.",
+  "controller_time_raw": "2026-11-14 05:51:15",
+  "controller_time_timezone": "unknown; retained verbatim",
+  "position_units": "mm",
+  "orientation_units": "degrees",
+  "joint_units": "degrees",
+  "tcp_pose_order": [
+    "x",
+    "y",
+    "z",
+    "roll",
+    "pitch",
+    "yaw"
+  ],
+  "tcp_pose_mm_deg": [
+    623.0,
+    -228.2,
+    35.6,
+    -177.9,
+    -36.7,
+    -8.0
+  ],
+  "joint_angles_deg": [
+    179.1,
+    -38.4,
+    -199.4,
+    75.0,
+    87.6,
+    16.7,
+    -86.7
+  ],
+  "joint_order": [
+    "joint1",
+    "joint2",
+    "joint3",
+    "joint4",
+    "joint5",
+    "joint6",
+    "joint7"
+  ],
+  "tcp_offset_mm_deg": [
+    0.0,
+    0.0,
+    172.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "world_offset_mm_deg": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "tcp_load_kg_com_mm": [
+    0.82,
+    [
+      0.0,
+      0.0,
+      48.0
+    ]
+  ],
+  "gripper": {
+    "type": "gripper",
+    "enabled": false,
+    "position": null,
+    "position_note": "Gripper opening was not included in this passive status report.",
+    "error_code": 0
+  },
+  "state": 2,
+  "mode": 2,
+  "error_code": 0,
+  "warn_code": 0,
+  "capture_kind": "single_waypoint",
+  "prior_approach_trajectory_available": false,
+  "robot_commands_sent": [],
+  "controller_status": {
+    "xarm_connected": true,
+    "xarm_version": "7,7,XS1305,AC1304,v2.7.1",
+    "xarm_port_name": "192.168.1.220",
+    "xarm_printed": false,
+    "xarm_state": 2,
+    "xarm_version_number": [
+      2,
+      7,
+      1
+    ],
+    "xarm_mode": 2,
+    "xarm_collision_sensitivity": 1,
+    "xarm_teach_sensitivity": 3,
+    "xarm_tcp_load": [
+      0.82,
+      [
+        0.0,
+        0.0,
+        48.0
+      ]
+    ],
+    "xarm_tcp_offset": [
+      0.0,
+      0.0,
+      172.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "xarm_world_offset": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "xarm_gravity_direction": [
+      0.0,
+      0.0,
+      -1.0
+    ],
+    "xarm_paused": false,
+    "xarm_type": "xarm7",
+    "xarm_error_code": 0,
+    "xarm_warn_code": 0,
+    "xarm_tcp_pose": [
+      623.0,
+      -228.2,
+      35.6,
+      -177.9,
+      -36.7,
+      -8.0
+    ],
+    "xarm_joint_pose": [
+      179.1,
+      -38.4,
+      -199.4,
+      75.0,
+      87.6,
+      16.7,
+      -86.7
+    ],
+    "xarm_axis_angle": [
+      170.0,
+      -10.8,
+      56.5
+    ],
+    "xarm_limit_acc": [
+      1,
+      50000
+    ],
+    "xarm_limit_velo": [
+      0,
+      1000
+    ],
+    "xarm_current_velo": 230,
+    "xarm_current_acc": 10000,
+    "xarm_limit_angle_acc": [
+      1,
+      1146
+    ],
+    "xarm_limit_angle_velo": [
+      0,
+      180
+    ],
+    "xarm_current_angle_velo": 41,
+    "xarm_current_angle_acc": 200,
+    "xarm_tcp_jerk": 7000,
+    "xarm_joint_jerk": 11459,
+    "xarm_mtbrake": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    "xarm_warn": {
+      "code": 0,
+      "desc": {
+        "en": "",
+        "cn": ""
+      },
+      "title": {
+        "en": "Normal",
+        "cn": "正常"
+      }
+    },
+    "xarm_error": {
+      "code": 0,
+      "desc": {
+        "en": "",
+        "cn": ""
+      },
+      "title": {
+        "en": "Normal",
+        "cn": "正常"
+      }
+    },
+    "xarm_servo_error": [],
+    "xarm_is_ready": true,
+    "xarm_is_verified": true,
+    "xarm_axis": 7,
+    "config": {
+      "cartesian": [
+        [
+          -1750,
+          1750
+        ],
+        [
+          -1750,
+          1750
+        ],
+        [
+          -1400,
+          2000
+        ],
+        [
+          -360.0,
+          360.0
+        ],
+        [
+          -360.0,
+          360.0
+        ],
+        [
+          -360.0,
+          360.0
+        ]
+      ],
+      "joints": [
+        [
+          -360.0,
+          360.0
+        ],
+        [
+          -117.0,
+          116.0
+        ],
+        [
+          -360.0,
+          360.0
+        ],
+        [
+          -6.0,
+          225.0
+        ],
+        [
+          -360.0,
+          360.0
+        ],
+        [
+          -97.0,
+          180.0
+        ],
+        [
+          -360.0,
+          360.0
+        ]
+      ]
+    },
+    "xarm_python": {
+      "isRunning": true,
+      "isRunProgram": false
+    },
+    "xarm_speed_percent": 1.0,
+    "xarm_acc_percent": 0.1,
+    "xarm_initial_point": [
+      -75.6,
+      1.0,
+      42.3,
+      32.6,
+      10.8,
+      -22.6,
+      -64.2
+    ],
+    "xarm_position_step": 1.0,
+    "xarm_attitude_step": 1.0,
+    "xarm_joint_step": 1.0,
+    "xarm_end_tool_type": "gripper",
+    "xarm_gripper_is_enable": false,
+    "gripper_error_code": 0,
+    "bio_gripper_error_code": 0,
+    "robotiq_error_code": 0,
+    "xarm_device_type": 7,
+    "xarm_mount_degrees": [
+      0.0,
+      -0.0
+    ],
+    "current_clients_count": 3,
+    "xarm_is_connecting": false,
+    "core_updated": false,
+    "firmware_updated": false,
+    "channel": "prod",
+    "xarm_counter_val": 0,
+    "xarm_quick_access_switch": false,
+    "xarm_quick_access": [],
+    "xarm_gpio_reset_config": [
+      0,
+      0
+    ],
+    "xarm_default_tcp_acc": 2000,
+    "xarm_default_joint_acc": 1146,
+    "xarm_cgpio_states": [
+      0,
+      0,
+      256,
+      65535,
+      0,
+      0,
+      0,
+      0.01221001221001221,
+      0.0,
+      0.0,
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    "xarm_voltages": [
+      23.87,
+      23.78,
+      23.84,
+      23.84,
+      23.78,
+      23.8,
+      23.82
+    ],
+    "xarm_currents": [
+      -0.03750000149011612,
+      4.53000020980835,
+      -0.8999999761581421,
+      2.2825000286102295,
+      -0.20999999344348907,
+      -0.23999999463558197,
+      -0.009999999776482582
+    ],
+    "xarm_self_collision_params": [
+      1,
+      1,
+      [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    ],
+    "xarm_quick_copy_switch": false,
+    "xarm_run_package_blockly_switch": true,
+    "xarm_is_simulation_robot": false,
+    "bio_gripper_is_enabled": false,
+    "robotiq_is_activated": false,
+    "xarm_is_velocity": false,
+    "xarm_is_axis_angle": true,
+    "xarm_is_robot_arm": true,
+    "line_track_error_code": 0,
+    "xarm_other_tool_type": "ftSensor",
+    "ft_sensor": {
+      "mass": 0,
+      "ft_zero": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "version": "N/A",
+      "ft_ext_force": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mode": 0,
+      "ft_raw_force": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ft_sn": "N/A",
+      "is_install": false,
+      "axis": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "is_translate": true,
+      "ft_centroid": [
+        0,
+        0,
+        0
+      ],
+      "use_in_control": false
+    },
+    "lite6_record_mode": 0,
+    "lite6_ti2_status": 0,
+    "reduced_states": false,
+    "safe_border_states": false,
+    "xarm_end_otherCuboid_param": [
+      0,
+      0,
+      0
+    ],
+    "xarm_end_otherCylinder_param": [
+      0,
+      0
+    ],
+    "joint_exceed_axis": [],
+    "xarm_is_show_axis_angle": false,
+    "xarm_joint_torque": [],
+    "xarm_joint_radian": [],
+    "xarm_joint_speed_axis": [],
+    "xarm_servoj_speed_axis": [],
+    "xarm_motion_is_callback": false,
+    "xarm_abnormal_angle": [],
+    "reduced_tcp_boundary": [
+      9999,
+      -9999,
+      9999,
+      -9999,
+      9999,
+      -9999
+    ],
+    "xarm_time": "2026-11-14 05:51:15",
+    "report_tcp_status": true,
+    "is_cart_continuous": false,
+    "param_adjust_report_status": false,
+    "high_frequency_report_tcp": false,
+    "vacuum_gripper_version": 1,
+    "only_read": false,
+    "blockly_app_is_running": false,
+    "gcode_is_running": false,
+    "is_quick_input": false,
+    "is_move_report": true,
+    "xarm_end_otherCylinder_offset": [],
+    "xarm_end_otherCuboid_offset": [],
+    "xarm_ft_rebound_collision": [],
+    "xarm_error_time": "2026-11-13 14:58:19",
+    "is_environment_simulation": false
+  },
+  "source_reports": [
+    {
+      "type": "report",
+      "cmd": "devices_info_report",
+      "data": {
+        "is_old_protocol": false,
+        "xarm_port_baudrate": 921600,
+        "xarm_sn": "XS130512J56A03",
+        "control_box_sn": "AC130401A60008",
+        "core_version": "2.7.0",
+        "xarm_port_serial_number": null,
+        "xarm_version": "2.7.1",
+        "server_is_init": false,
+        "server_is_xarm": true,
+        "xarm_port_name": "192.168.1.220",
+        "server_is_debian": false
+      }
+    },
+    {
+      "type": "report",
+      "cmd": "devices_status_keys_report",
+      "data": [
+        "xarm_connected",
+        "xarm_version",
+        "xarm_port_name",
+        "xarm_printed",
+        "xarm_state",
+        "xarm_version_number",
+        "xarm_mode",
+        "xarm_collision_sensitivity",
+        "xarm_teach_sensitivity",
+        "xarm_tcp_load",
+        "xarm_tcp_offset",
+        "xarm_world_offset",
+        "xarm_gravity_direction",
+        "xarm_paused",
+        "xarm_type",
+        "xarm_error_code",
+        "xarm_warn_code",
+        "xarm_tcp_pose",
+        "xarm_joint_pose",
+        "xarm_axis_angle",
+        "xarm_limit_acc",
+        "xarm_limit_velo",
+        "xarm_current_velo",
+        "xarm_current_acc",
+        "xarm_limit_angle_acc",
+        "xarm_limit_angle_velo",
+        "xarm_current_angle_velo",
+        "xarm_current_angle_acc",
+        "xarm_tcp_jerk",
+        "xarm_joint_jerk",
+        "xarm_mtbrake",
+        "xarm_warn",
+        "xarm_error",
+        "xarm_servo_error",
+        "xarm_is_ready",
+        "xarm_is_verified",
+        "xarm_axis",
+        "config",
+        "xarm_python",
+        "xarm_speed_percent",
+        "xarm_acc_percent",
+        "xarm_initial_point",
+        "xarm_position_step",
+        "xarm_attitude_step",
+        "xarm_joint_step",
+        "xarm_end_tool_type",
+        "xarm_gripper_is_enable",
+        "gripper_error_code",
+        "bio_gripper_error_code",
+        "robotiq_error_code",
+        "xarm_device_type",
+        "xarm_mount_degrees",
+        "current_clients_count",
+        "xarm_is_connecting",
+        "core_updated",
+        "firmware_updated",
+        "channel",
+        "xarm_counter_val",
+        "xarm_quick_access_switch",
+        "xarm_quick_access",
+        "xarm_gpio_reset_config",
+        "xarm_default_tcp_acc",
+        "xarm_default_joint_acc",
+        "xarm_cgpio_states",
+        "xarm_voltages",
+        "xarm_currents",
+        "xarm_self_collision_params",
+        "xarm_quick_copy_switch",
+        "xarm_run_package_blockly_switch",
+        "xarm_is_simulation_robot",
+        "bio_gripper_is_enabled",
+        "robotiq_is_activated",
+        "xarm_is_velocity",
+        "xarm_is_axis_angle",
+        "xarm_is_robot_arm",
+        "line_track_error_code",
+        "xarm_other_tool_type",
+        "ft_sensor",
+        "lite6_record_mode",
+        "lite6_ti2_status",
+        "reduced_states",
+        "safe_border_states",
+        "xarm_end_otherCuboid_param",
+        "xarm_end_otherCylinder_param",
+        "joint_exceed_axis",
+        "xarm_is_show_axis_angle",
+        "xarm_joint_torque",
+        "xarm_joint_radian",
+        "xarm_joint_speed_axis",
+        "xarm_servoj_speed_axis",
+        "xarm_motion_is_callback",
+        "xarm_abnormal_angle",
+        "reduced_tcp_boundary",
+        "xarm_time",
+        "report_tcp_status",
+        "is_cart_continuous",
+        "param_adjust_report_status",
+        "high_frequency_report_tcp",
+        "vacuum_gripper_version",
+        "only_read",
+        "blockly_app_is_running",
+        "gcode_is_running",
+        "is_quick_input",
+        "is_move_report",
+        "xarm_end_otherCylinder_offset",
+        "xarm_end_otherCuboid_offset",
+        "xarm_ft_rebound_collision",
+        "xarm_error_time",
+        "is_environment_simulation"
+      ]
+    },
+    {
+      "type": "report",
+      "cmd": "report_tcp_configs",
+      "data": {
+        "tcp_load": {
+          "configs": [
+            {
+              "name": {
+                "en": "No payload",
+                "cn": "无负载"
+              },
+              "values": [
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "id": "000001",
+              "disableEdit": true
+            },
+            {
+              "name": {
+                "en": "Vacuum Gripper",
+                "cn": "真空吸头"
+              },
+              "values": [
+                0.61,
+                0.0,
+                0.0,
+                53
+              ],
+              "id": "000002",
+              "disableEdit": true
+            },
+            {
+              "name": {
+                "en": "Gripper",
+                "cn": "机械爪"
+              },
+              "values": [
+                0.82,
+                0.0,
+                0.0,
+                48
+              ],
+              "id": "000003",
+              "disableEdit": true
+            },
+            {
+              "name": {
+                "en": "Bio Gripper",
+                "cn": "Bio机械爪"
+              },
+              "values": [
+                0.72,
+                22.39,
+                3.22,
+                23.55
+              ],
+              "id": "000004",
+              "disableEdit": true
+            },
+            {
+              "name": {
+                "en": "Robotiq-2F-85 Gripper",
+                "cn": "Robotiq-2F-85机械爪"
+              },
+              "values": [
+                0.925,
+                0.0,
+                0.0,
+                58
+              ],
+              "id": "000005",
+              "disableEdit": true
+            },
+            {
+              "name": {
+                "en": "Robotiq-2F-140 Gripper",
+                "cn": "Robotiq-2F-140机械爪"
+              },
+              "values": [
+                1.025,
+                0.0,
+                0.0,
+                73
+              ],
+              "id": "000006",
+              "disableEdit": true
+            },
+            {
+              "name": {
+                "en": "BIO Gripper G2",
+                "cn": "BIO 机械爪 G2"
+              },
+              "values": [
+                0.79,
+                22,
+                0,
+                24
+              ],
+              "id": "000007",
+              "disableEdit": true
+            },
+            {
+              "name": {
+                "en": "Gripper G2",
+                "cn": "机械爪 G2"
+              },
+              "values": [
+                0.82,
+                0.0,
+                0.0,
+                48
+              ],
+              "id": "000008",
+              "disableEdit": true
+            },
+            {
+              "name": {
+                "en": "DH-PGC-140-50",
+                "cn": "DH-PGC-140-50"
+              },
+              "values": [
+                1.1,
+                0.0,
+                0.0,
+                48
+              ],
+              "id": "000009",
+              "disableEdit": true
+            },
+            {
+              "name": {
+                "en": "INS-RH56DFX",
+                "cn": "因时RH56DFX"
+              },
+              "values": [
+                0.68,
+                0.0,
+                0.0,
+                100
+              ],
+              "id": "000010",
+              "disableEdit": true
+            },
+            {
+              "disableEdit": false,
+              "name": "current payload",
+              "id": "123456",
+              "values": [
+                0.0,
+                0.0,
+                0.0,
+                30.0
+              ]
+            }
+          ],
+          "defaultId": "123456",
+          "currentConfig": [
+            0.82,
+            0.0,
+            0.0,
+            48.0
+          ]
+        },
+        "tcp_offset": {
+          "configs": [
+            {
+              "name": {
+                "en": "No offset",
+                "cn": "无偏移"
+              },
+              "values": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "id": "000001",
+              "disableEdit": true
+            },
+            {
+              "name": {
+                "en": "Vacuum Gripper",
+                "cn": "真空吸头"
+              },
+              "values": [
+                0.0,
+                0.0,
+                126,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "id": "000002",
+              "disableEdit": true
+            },
+            {
+              "name": {
+                "en": "Gripper(Closed)",
+                "cn": "机械爪(闭合)"
+              },
+              "values": [
+                0.0,
+                0.0,
+                172,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "id": "000003",
+              "disableEdit": true
+            },
+            {
+              "name": {
+                "en": "Bio Gripper(Closed)",
+                "cn": "Bio机械爪(闭合)"
+              },
+              "values": [
+                159.5,
+                0.0,
+                59.5,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "id": "000004",
+              "disableEdit": true
+            },
+            {
+              "name": {
+                "en": "Robotiq-2F-85 Gripper(Closed)",
+                "cn": "Robotiq-2F-85机械爪(闭合)"
+              },
+              "values": [
+                0.0,
+                0.0,
+                174,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "id": "000005",
+              "disableEdit": true
+            },
+            {
+              "name": {
+                "en": "Robotiq-2F-140 Gripper(Closed)",
+                "cn": "Robotiq-2F-140机械爪(闭合)"
+              },
+              "values": [
+                0.0,
+                0.0,
+                244,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "id": "000006",
+              "disableEdit": true
+            },
+            {
+              "name": {
+                "en": "BIO Gripper G2",
+                "cn": "BIO 机械爪 G2"
+              },
+              "values": [
+                159.5,
+                0.0,
+                59.5,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "id": "000007",
+              "disableEdit": true
+            },
+            {
+              "name": {
+                "en": "Gripper G2",
+                "cn": "机械爪 G2"
+              },
+              "values": [
+                0.0,
+                0.0,
+                172,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "id": "000008",
+              "disableEdit": true
+            },
+            {
+              "name": {
+                "en": "DH-PGC-140-50",
+                "cn": "DH-PGC-140-50"
+              },
+              "values": [
+                0.0,
+                0.0,
+                138.4,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "id": "000009",
+              "disableEdit": true
+            },
+            {
+              "name": {
+                "en": "INS-RH56DFX",
+                "cn": "因时RH56DFX"
+              },
+              "values": [
+                0.0,
+                0.0,
+                220,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "id": "000010",
+              "disableEdit": true
+            },
+            {
+              "disableEdit": false,
+              "name": "current offset",
+              "id": "123456",
+              "values": [
+                0.0,
+                0.0,
+                172.0,
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          ],
+          "defaultId": "123456",
+          "currentConfig": [
+            0.0,
+            0.0,
+            172.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "type": "report",
+      "cmd": "report_world_configs",
+      "data": {
+        "world_offset": {
+          "configs": [
+            {
+              "disableEdit": true,
+              "name": {
+                "en": "Base Coordinate System",
+                "cn": "基坐标系"
+              },
+              "id": "000001",
+              "values": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          ],
+          "defaultId": "000001",
+          "currentConfig": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "type": "report",
+      "cmd": "report_clients_info",
+      "data": {
+        "allow": true,
+        "totals": [
+          "192.168.1.50|1794606219301",
+          "192.168.1.50|1794606219309",
+          "192.168.1.50|pose-readonly"
+        ],
+        "allows": [
+          "192.168.1.11|1778105867616"
+        ],
+        "uniqueId": "192.168.1.50|pose-readonly"
+      }
+    },
+    {
+      "type": "report",
+      "cmd": "devices_status_report",
+      "data": [
+        true,
+        "7,7,XS1305,AC1304,v2.7.1",
+        "192.168.1.220",
+        false,
+        2,
+        [
+          2,
+          7,
+          1
+        ],
+        2,
+        1,
+        3,
+        [
+          0.82,
+          [
+            0.0,
+            0.0,
+            48.0
+          ]
+        ],
+        [
+          0.0,
+          0.0,
+          172.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        false,
+        "xarm7",
+        0,
+        0,
+        [
+          623.0,
+          -228.2,
+          35.6,
+          -177.9,
+          -36.7,
+          -8.0
+        ],
+        [
+          179.1,
+          -38.4,
+          -199.4,
+          75.0,
+          87.6,
+          16.7,
+          -86.7
+        ],
+        [
+          170.0,
+          -10.8,
+          56.5
+        ],
+        [
+          1,
+          50000
+        ],
+        [
+          0,
+          1000
+        ],
+        230,
+        10000,
+        [
+          1,
+          1146
+        ],
+        [
+          0,
+          180
+        ],
+        41,
+        200,
+        7000,
+        11459,
+        [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        {
+          "code": 0,
+          "desc": {
+            "en": "",
+            "cn": ""
+          },
+          "title": {
+            "en": "Normal",
+            "cn": "正常"
+          }
+        },
+        {
+          "code": 0,
+          "desc": {
+            "en": "",
+            "cn": ""
+          },
+          "title": {
+            "en": "Normal",
+            "cn": "正常"
+          }
+        },
+        [],
+        true,
+        true,
+        7,
+        {
+          "cartesian": [
+            [
+              -1750,
+              1750
+            ],
+            [
+              -1750,
+              1750
+            ],
+            [
+              -1400,
+              2000
+            ],
+            [
+              -360.0,
+              360.0
+            ],
+            [
+              -360.0,
+              360.0
+            ],
+            [
+              -360.0,
+              360.0
+            ]
+          ],
+          "joints": [
+            [
+              -360.0,
+              360.0
+            ],
+            [
+              -117.0,
+              116.0
+            ],
+            [
+              -360.0,
+              360.0
+            ],
+            [
+              -6.0,
+              225.0
+            ],
+            [
+              -360.0,
+              360.0
+            ],
+            [
+              -97.0,
+              180.0
+            ],
+            [
+              -360.0,
+              360.0
+            ]
+          ]
+        },
+        {
+          "isRunning": true,
+          "isRunProgram": false
+        },
+        1.0,
+        0.1,
+        [
+          -75.6,
+          1.0,
+          42.3,
+          32.6,
+          10.8,
+          -22.6,
+          -64.2
+        ],
+        1.0,
+        1.0,
+        1.0,
+        "gripper",
+        false,
+        0,
+        0,
+        0,
+        7,
+        [
+          0.0,
+          -0.0
+        ],
+        3,
+        false,
+        false,
+        false,
+        "prod",
+        0,
+        false,
+        [],
+        [
+          0,
+          0
+        ],
+        2000,
+        1146,
+        [
+          0,
+          0,
+          256,
+          65535,
+          0,
+          0,
+          0,
+          0.01221001221001221,
+          0.0,
+          0.0,
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        [
+          23.87,
+          23.78,
+          23.84,
+          23.84,
+          23.78,
+          23.8,
+          23.82
+        ],
+        [
+          -0.03750000149011612,
+          4.53000020980835,
+          -0.8999999761581421,
+          2.2825000286102295,
+          -0.20999999344348907,
+          -0.23999999463558197,
+          -0.009999999776482582
+        ],
+        [
+          1,
+          1,
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        0,
+        "ftSensor",
+        {
+          "mass": 0,
+          "ft_zero": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "version": "N/A",
+          "ft_ext_force": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mode": 0,
+          "ft_raw_force": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ft_sn": "N/A",
+          "is_install": false,
+          "axis": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "is_translate": true,
+          "ft_centroid": [
+            0,
+            0,
+            0
+          ],
+          "use_in_control": false
+        },
+        0,
+        0,
+        false,
+        false,
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [],
+        false,
+        [],
+        [],
+        [],
+        [],
+        false,
+        [],
+        [
+          9999,
+          -9999,
+          9999,
+          -9999,
+          9999,
+          -9999
+        ],
+        "2026-11-14 05:51:15",
+        true,
+        false,
+        false,
+        false,
+        1,
+        false,
+        false,
+        false,
+        false,
+        true,
+        [],
+        [],
+        [],
+        "2026-11-13 14:58:19",
+        false
+      ]
+    }
+  ]
+}
