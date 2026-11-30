@@ -14,7 +14,7 @@ from xarm_twin.wrist_calibration import bench_from_base_lab, levenberg_marquardt
 
 MIN_VIEWS = 6
 MIN_TILT_SPREAD_DEG = 8.0
-ANGLE_WEIGHT_M = 0.25  # an angular residual in radians times this weighs like metres (1 deg ~ 4.4 mm)
+ANGLE_WEIGHT_M = 0.6  # inverse-noise weight on angular residuals (rad -> m): 0.5 mm distance / 0.05 deg normal ~ 0.57 m
 
 
 @dataclass
