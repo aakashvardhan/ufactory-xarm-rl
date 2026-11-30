@@ -73,3 +73,15 @@ def synthetic_landmarks(views, truth, bench_from_base, count=10, seed=0):
         bench_xy = np.array([0.43, 0.15]) + rng.uniform(-0.08, 0.08, (count, 2))
         marks[view.name] = LandmarkSet(bench_xy, project_landmarks(bench_from_base, view.base_from_gripper, truth, K, bench_xy))
     return marks
+
+
+LOW_RES = (210.0, 210.0, 212.0, 120.0)  # 424x240 depth intrinsics: fx, fy, ppx, ppy
+
+
+def plane_depth(normal_native, offset, intrinsics=LOW_RES, shape=(240, 424)):
+    """Metric depth of the plane normal·p + offset = 0 seen by an unrotated depth camera."""
+    fx, fy, ppx, ppy = intrinsics
+    normal = np.asarray(normal_native, float) / np.linalg.norm(normal_native)
+    rows, cols = np.indices(shape)
+    rays = np.stack(((cols - ppx) / fx, (rows - ppy) / fy, np.ones(shape)), -1)
+    return -offset / (rays @ normal)
