@@ -60,3 +60,16 @@ def synthetic_plane_views(truth, plane=None, bench_from_base=None, count=12, til
         views.append(PlaneView(f"view-{index:02d}", base_from_gripper, noisy,
                                distance + rng.normal(0, distance_noise_mm / 1000)))
     return views
+
+
+from xarm_twin.base_offset import LandmarkSet, project_landmarks
+
+
+def synthetic_landmarks(views, truth, bench_from_base, count=10, seed=0):
+    """Wood-grain landmarks near the cube area, observed exactly; keyed by view name."""
+    rng = np.random.default_rng(seed)
+    marks = {}
+    for view in views:
+        bench_xy = np.array([0.43, 0.15]) + rng.uniform(-0.08, 0.08, (count, 2))
+        marks[view.name] = LandmarkSet(bench_xy, project_landmarks(bench_from_base, view.base_from_gripper, truth, K, bench_xy))
+    return marks
