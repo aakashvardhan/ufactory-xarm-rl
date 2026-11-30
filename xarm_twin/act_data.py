@@ -22,12 +22,19 @@ LAB_PROFILES = {
     key: tuple(ACT_CAMERA_OPTICS[key]["rgb_native"]["intrinsics"][name] for name in ("fx", "fy", "ppx", "ppy"))
     for key in CAMERAS
 }
-for _key, _serial in CAMERAS.items():
-    _profile = ACT_CAMERA_OPTICS[_key]["rgb_native"]
-    if (ACT_CAMERA_OPTICS[_key]["serial"] != _serial
-            or (_profile["height"], _profile["width"], 3) != IMAGE_SHAPE
-            or _profile["fps"] != FPS or any(_profile["intrinsics"]["coeffs"])):
-        raise ValueError(f"Unsupported native RGB optics for {_key}; ACT expects the calibrated zero-distortion profile.")
+
+
+def validate_optics(optics):
+    """Reject optics that are not the calibrated zero-distortion native RGB profiles ACT expects."""
+    for key, serial in CAMERAS.items():
+        profile = optics[key]["rgb_native"]
+        if (optics[key]["serial"] != serial
+                or (profile["height"], profile["width"], 3) != IMAGE_SHAPE
+                or profile["fps"] != FPS or any(profile["intrinsics"]["coeffs"])):
+            raise ValueError(f"Unsupported native RGB optics for {key}; ACT expects the calibrated zero-distortion profile.")
+
+
+validate_optics(ACT_CAMERA_OPTICS)
 
 
 def gripper_closure(position, open_position, closed_position):
