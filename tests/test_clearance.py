@@ -4,7 +4,8 @@ import numpy as np
 import pytest
 
 from calibration_fixtures import LOW_RES, plane_depth, rotation, transform
-from xarm_twin.clearance import ClearanceConfig, assess, fingertip_in_camera, load_clearance_config
+from scripts.diagnostics.monitor_clearance import render_status
+from xarm_twin.clearance import ClearanceConfig, ClearanceReading, assess, fingertip_in_camera, load_clearance_config
 
 IDENTITY = (np.eye(3), np.zeros(3))
 CONFIG = ClearanceConfig((0.0, 0.0, 0.172), warn_mm=30.0, stop_mm=15.0, min_valid_fraction=0.3)
@@ -51,3 +52,18 @@ def test_clearance_config_rejects_inverted_thresholds(tmp_path):
                                 "min_valid_fraction": 0.3}), encoding="utf-8")
     with pytest.raises(ValueError, match="stop_mm"):
         load_clearance_config(path)
+
+
+def test_console_line_fully_overwrites_the_previous_one_within_the_width():
+    stop = ClearanceReading("stop", None, None, 0.12, "too little valid depth (12% < 30%) " * 4)
+    ok = ClearanceReading("ok", 54.0, 180.0, 0.92, "")
+    first, second = render_status(stop, 60), render_status(ok, 60)
+    assert len(first) == len(second) == 60
+    assert first.startswith("STOP clearance -- mm | camera -- mm | valid 12%")
+    assert second.startswith("OK clearance 54 mm | camera 180 mm | valid 92%") and second.endswith(" ")
+
+
+def test_plane_failure_reason_is_short_and_keeps_the_fit_text_as_detail():
+    reading = assess(np.random.default_rng(0).uniform(0.1, 0.9, (240, 424)), LOW_RES, IDENTITY, 180, FINGERTIP, CONFIG)
+    assert reading.status == "stop" and "plane" in reading.reason and len(reading.reason) < 40
+    assert "tabletop" in reading.detail
