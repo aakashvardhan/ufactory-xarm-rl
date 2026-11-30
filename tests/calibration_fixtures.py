@@ -33,3 +33,30 @@ def look_at(eye, target, up=(1.0, 0.0, 0.0)):
 
 def perturb(pose, mm, deg):
     return pose @ transform(rotation((0.6, 0.8, 0.0), deg), np.array([0.6, 0.0, 0.8]) * mm / 1000)
+
+
+from xarm_twin.plane_hand_eye import PlaneView, predict_plane, table_plane_lab
+from xarm_twin.wrist_calibration import bench_from_base_lab
+
+
+def synthetic_plane_views(truth, plane=None, bench_from_base=None, count=12, tilt=True,
+                          normal_noise_deg=0.0, distance_noise_mm=0.0, seed=0):
+    """Wrist views around the board-free cube area; tilted 15/30 deg toward 12 azimuths, or rolled only."""
+    plane = table_plane_lab() if plane is None else plane
+    bench_from_base = bench_from_base_lab() if bench_from_base is None else bench_from_base
+    rng = np.random.default_rng(seed)
+    views = []
+    for index in range(count):
+        azimuth = np.radians(30 * index)
+        lean = np.radians(15 + 15 * (index % 2)) if tilt else 0.0
+        eye = np.array([0.43 + 0.08 * np.cos(azimuth), 0.15 + 0.08 * np.sin(azimuth), 0.30 + 0.01 * index])
+        forward = np.array([np.sin(lean) * np.cos(azimuth), np.sin(lean) * np.sin(azimuth), -np.cos(lean)])
+        camera = look_at(eye, eye + forward)
+        if not tilt:
+            camera[:3, :3] = camera[:3, :3] @ rotation((0, 0, 1), 40 * index)  # roll about the vertical only
+        base_from_gripper = np.linalg.inv(bench_from_base) @ camera @ np.linalg.inv(truth)
+        normal, distance = predict_plane(base_from_gripper, truth, plane)
+        noisy = rotation(rng.normal(size=3), normal_noise_deg) @ normal if normal_noise_deg else normal
+        views.append(PlaneView(f"view-{index:02d}", base_from_gripper, noisy,
+                               distance + rng.normal(0, distance_noise_mm / 1000)))
+    return views
