@@ -8,7 +8,7 @@ const url = "http://192.168.1.220:18333/control?lang=en&channel=prod";
 const root = path.resolve(__dirname, "../..");
 const edge = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 
-async function capture(output) {
+async function capture(output, rgbd) {
     fs.mkdirSync(output);
     const profile = path.join(output, "edge-profile");
     const browser = spawn(edge, ["--headless=new", "--no-first-run", "--disable-background-networking",
@@ -92,25 +92,35 @@ async function capture(output) {
             }
         }
         record(await read());
-        camera = spawn(path.join(root, ".venv/Scripts/python.exe"), ["scripts/act_pipeline.py", "cameras", "--seconds", "2",
-            "--capture", path.join(output, "cameras"), "--report", path.join(output, "camera-report.jsonl")],
-        { cwd: root, windowsHide: true, stdio: "inherit", env: { ...process.env,
-            PYTHONPATH: path.join(root, "logs/camera_sdk") } });
-        const finished = new Promise(resolve => {
-            camera.on("error", error => resolve({ error }));
-            camera.on("close", code => resolve({ code }));
-        });
-        for (let i = 0; i < 80; i++) {
-            const result = await Promise.race([finished, pause(150)]);
-            record(await read());
-            if (result) {
-                if (result.error) throw result.error;
-                if (result.code !== 0) throw new Error(`Camera capture failed with status ${result.code}.`);
-                await screenshot("studio-after.png");
-                return;
+        // Studio rows keep being recorded while a camera command runs, so the pose is bracketed in time.
+        async function runWhileRecording(args, budgetIterations) {
+            camera = spawn(path.join(root, ".venv/Scripts/python.exe"), args,
+                { cwd: root, windowsHide: true, stdio: "inherit", env: { ...process.env,
+                    PYTHONPATH: path.join(root, "logs/camera_sdk") } });
+            const finished = new Promise(resolve => {
+                camera.on("error", error => resolve({ error }));
+                camera.on("close", code => resolve({ code }));
+            });
+            for (let i = 0; i < budgetIterations; i++) {
+                const result = await Promise.race([finished, pause(150)]);
+                record(await read());
+                if (result) {
+                    if (result.error) throw result.error;
+                    if (result.code !== 0) throw new Error(`Camera capture failed with status ${result.code}.`);
+                    return;
+                }
             }
+            throw new Error("Camera capture timed out.");
         }
-        throw new Error("Camera capture timed out.");
+        record(await read());
+        await runWhileRecording(["scripts/act_pipeline.py", "cameras", "--seconds", "2",
+            "--capture", path.join(output, "cameras"), "--report", path.join(output, "camera-report.jsonl")], 80);
+        if (rgbd) {
+            await runWhileRecording(["scripts/diagnostics/inspect_cameras.py", "--sdk-path", "logs/camera_sdk",
+                "--output", path.join(output, "rgbd"), "--probe-frames", "--rgb-size", "640", "480",
+                "--save-rgbd-samples", "30"], 200);
+        }
+        await screenshot("studio-after.png");
     } finally {
         if (camera?.exitCode === null) camera.kill();
         socket?.close();
@@ -118,9 +128,10 @@ async function capture(output) {
     }
 }
 
-if (process.argv.length !== 3) {
-    console.error("Usage: node scripts/diagnostics/capture_studio_pose.cjs <new output directory>");
+const [output, flag] = process.argv.slice(2);
+if (process.argv.length < 3 || process.argv.length > 4 || output.startsWith("--") || (flag !== undefined && flag !== "--rgbd")) {
+    console.error("Usage: node scripts/diagnostics/capture_studio_pose.cjs <new output directory> [--rgbd]");
     process.exitCode = 2;
 } else {
-    capture(path.resolve(process.argv[2])).catch(error => { console.error(error.message); process.exitCode = 1; });
+    capture(path.resolve(output), flag === "--rgbd").catch(error => { console.error(error.message); process.exitCode = 1; });
 }
