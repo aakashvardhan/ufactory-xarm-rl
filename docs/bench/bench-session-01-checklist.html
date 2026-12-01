@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bench Session 01 Checklist</title>
+<style>
+  @page { size: A4; margin: 12mm 12mm 14mm 12mm; }
+  :root { --ink: #111; --muted: #555; --rule: #999; --fill: #f1f1f1; --pass: #222; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 9.6pt; line-height: 1.35; color: var(--ink); margin: 0; }
+  h1 { font-size: 17pt; margin: 0 0 2mm; letter-spacing: 0.01em; }
+  h2 { font-size: 11.5pt; margin: 5mm 0 2mm; padding: 1.2mm 2mm; background: var(--fill); border-left: 3px solid var(--ink); break-after: avoid; }
+  h2 .time { float: right; font-weight: normal; font-size: 9pt; color: var(--muted); }
+  h3 { font-size: 10pt; margin: 3mm 0 1mm; break-after: avoid; }
+  p { margin: 1mm 0; }
+  ul, ol { margin: 1mm 0 1mm 5mm; padding: 0; }
+  li { margin: 0.6mm 0; }
+  code, pre { font-family: Consolas, "Courier New", monospace; font-size: 8.3pt; }
+  pre { background: var(--fill); border: 1px solid #ddd; padding: 1.6mm 2mm; margin: 1.2mm 0; white-space: pre; overflow: hidden; break-inside: avoid; font-size: 8pt; }
+  .meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2mm 4mm; margin: 2mm 0 3mm; }
+  .meta div { border-bottom: 1px solid var(--rule); padding-bottom: 0.5mm; font-size: 9pt; color: var(--muted); }
+  .lede { font-size: 10pt; margin-bottom: 2mm; }
+  .box { display: inline-block; width: 3.2mm; height: 3.2mm; border: 1.2px solid var(--ink); margin-right: 1.6mm; vertical-align: -0.5mm; }
+  .check { list-style: none; margin-left: 0; }
+  .check li { padding-left: 0; }
+  .blank { display: inline-block; min-width: 18mm; border-bottom: 1px solid var(--ink); }
+  .blank.w { min-width: 40mm; }
+  .blank.s { min-width: 11mm; }
+  table { border-collapse: collapse; width: 100%; margin: 1.5mm 0; break-inside: avoid; }
+  th, td { border: 1px solid var(--rule); padding: 1mm 1.6mm; text-align: left; vertical-align: top; }
+  th { background: var(--fill); font-size: 8.8pt; }
+  td.fill { min-width: 16mm; }
+  .pass { border: 1.5px solid var(--pass); padding: 1.4mm 2mm; margin: 1.5mm 0; break-inside: avoid; }
+  .pass b:first-child { display: block; margin-bottom: 0.6mm; }
+  .stop { border: 1.5px dashed var(--ink); padding: 1.4mm 2mm; margin: 1.5mm 0; break-inside: avoid; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .safety { border: 2px solid var(--ink); padding: 2mm 3mm; margin: 2mm 0 1mm; }
+  .safety b { text-transform: uppercase; letter-spacing: 0.05em; }
+  .muted { color: var(--muted); }
+  .pagebreak { break-before: page; }
+  .small { font-size: 8.6pt; }
+  footer { margin-top: 4mm; font-size: 8pt; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 1mm; }
+</style>
+</head>
+<body>
+
+<h1>Bench session 01: measure first</h1>
+<p class="lede">Read the arm from the controller's own 100 Hz report (read-only), time-align it with both cameras, check the wrist depth against the tape, and calibrate the wrist mount. Source: <code>docs/superpowers/plans/2026-11-30-bench-session-measure-first.md</code>, Task 5.</p>
+<div class="meta">
+  <div>Date</div><div>Operator</div><div>At the PC</div><div>Start time</div>
+</div>
+
+<div class="safety">
+  <b>Safety.</b> No script on this checklist commands the arm. The arm is moved only by hand, in Studio <b>Manual Mode</b>, state <b>Normal</b>. Keep the stop within reach. Never connect anything to the second arm (192.168.1.241). The clearance monitor only warns; it cannot stop the arm.
+</div>
+
+<h3>Bring</h3>
+<ul class="check">
+  <li><span class="box"></span>Tape measure and ruler</li>
+  <li><span class="box"></span>A textured patch of table for the taps (wood grain, not a blank surface)</li>
+  <li><span class="box"></span>Cube A at exactly its scanned position; leave it there all session</li>
+  <li><span class="box"></span>Both USB cameras connected; Studio open at 192.168.1.220</li>
+</ul>
+
+<h2>Step 0 · Gates (before anything connects)</h2>
+<ul class="check">
+  <li><span class="box"></span>Lab sign-off for a read-only client on port 30003 of 192.168.1.220. Signed off by <span class="blank w"></span></li>
+  <li><span class="box"></span>Studio client count right now <span class="blank s"></span> (was 3 on 2026-11-13)</li>
+  <li><span class="box"></span>Lower TCP limit in Studio's safety boundary? &nbsp;yes / no &nbsp; value <span class="blank"></span> &nbsp;applies in Manual Mode? <span class="blank s"></span></li>
+  <li><span class="box"></span>Jaw source for real demos: &nbsp;(a) Studio displayed value &nbsp;(b) read-only gripper query, needs separate approval &nbsp;(c) from the wrist image. Chosen: <span class="blank s"></span></li>
+</ul>
+
+<h2>Setup · run in every PowerShell window you open</h2>
+<pre>cd C:\Users\GUA-ADMIN\Desktop\Aakash\ufactory-xarm-rl
+$env:PYTHONUTF8 = '1'
+$env:PYTHONPATH = (Resolve-Path logs/camera_sdk).Path
+$isaac = 'C:/IsaacLab3/.venv/Scripts/python.exe'
+$act = '.venv/Scripts/python.exe'
+$s = 'outputs/act/real-reference/session-01'
+New-Item -ItemType Directory -Force "$s/clearance" | Out-Null
+function Watch($log) {
+    &amp; $act scripts/diagnostics/monitor_clearance.py --until-enter `
+        --log "$s/clearance/$log.jsonl"
+}
+function Pose($name) {
+    Watch $name
+    node scripts/diagnostics/capture_studio_pose.cjs "$s/$name" --rgbd
+    &amp; $isaac scripts/diagnostics/render_studio_pose.py "$s/$name" "$s/$name-render" `
+        --fixed-cube
+    &amp; $act scripts/diagnostics/check_wrist_tabletop.py "$s/$name-render" `
+        "$s/$name-tabletop"
+}</pre>
+<p class="small muted">Window A runs the report recorder (it holds its console). Window B runs everything else. Only one program can hold a camera at a time: the clearance monitor must be closed (Enter) before any capture.</p>
+
+<h2>Step 1 · Report stream, arm still <span class="time">10 min</span></h2>
+<p>Window A. Arm parked and still. Take a Studio screenshot at about 30 s.</p>
+<pre>&amp; $act scripts/diagnostics/record_controller_report.py 192.168.1.220 "$s/report-still" --seconds 60</pre>
+<p>Joint angles from the middle of the recording, in degrees (Window B):</p>
+<pre>&amp; $act -c "
+from pathlib import Path; import numpy as np
+from xarm_twin.controller_report import load_recording
+j = load_recording(Path('$s/report-still'))['joints_rad']
+print(np.round(np.degrees(j[len(j)//2]), 1))"</pre>
+<table>
+  <tr><th></th><th>J1</th><th>J2</th><th>J3</th><th>J4</th><th>J5</th><th>J6</th><th>J7</th></tr>
+  <tr><td>Report (deg)</td><td class="fill"></td><td class="fill"></td><td class="fill"></td><td class="fill"></td><td class="fill"></td><td class="fill"></td><td class="fill"></td></tr>
+  <tr><td>Studio display (deg)</td><td class="fill"></td><td class="fill"></td><td class="fill"></td><td class="fill"></td><td class="fill"></td><td class="fill"></td><td class="fill"></td></tr>
+</table>
+<div class="pass"><b>Pass if all of these hold</b>
+  <span class="box"></span>Recorder exit code 0 &nbsp; <span class="box"></span><code>bytes_sent</code> = 0 &nbsp; <span class="box"></span><code>rate_hz</code> <span class="blank s"></span> is 100 ± 1 &nbsp; <span class="box"></span><code>max_gap_ms</code> <span class="blank s"></span> &lt; 100<br>
+  <span class="box"></span>All 7 joints match Studio to 0.1° &nbsp; <span class="box"></span>Studio: same state and mode before and after, no new error or warning<br>
+  <code>packet_length</code> <span class="blank s"></span> (expected 87; a constant longer value is accepted, and the joint match above is what confirms it)
+</div>
+<div class="stop"><b>Stop here if Step 1 fails.</b> Without a working 100 Hz read path, real training data is blocked; decide on another way to read the arm before continuing.</div>
+
+<h2>Step 2 · Timing take <span class="time">15 min</span></h2>
+<ol>
+  <li><b>Window A</b> (start first):
+<pre>&amp; $act scripts/diagnostics/record_controller_report.py 192.168.1.220 "$s/report-timing" --seconds 120</pre></li>
+  <li><b>Window B</b> (press Enter when the operator is ready; recording starts 2 s later):
+<pre>&amp; $act scripts/act_pipeline.py cameras --seconds 90 --operator-start `
+    --capture "$s/timing/cameras" --report "$s/timing/camera-report.jsonl"</pre></li>
+  <li><b>Studio:</b> start a Recording.</li>
+</ol>
+<div class="two">
+<div>
+<h3>Operator script</h3>
+<ul class="check">
+  <li><span class="box"></span>Hold still 3 s</li>
+  <li><span class="box"></span>Tap 1, at time <span class="blank s"></span></li>
+  <li><span class="box"></span>Slow pick-like path, about 1 min</li>
+  <li><span class="box"></span>Hold still</li>
+  <li><span class="box"></span>Tap 2, at time <span class="blank s"></span></li>
+  <li><span class="box"></span>Hold; stop and export the Studio Recording; keep the original file untouched</li>
+</ul>
+</div>
+<div>
+<h3>How to tap</h3>
+<ul>
+  <li>A small, quick nudge of about 1 cm that ends in stillness.</li>
+  <li>No out-and-back wiggle: it gives two peaks and is refused as "ambiguous".</li>
+  <li>Wrist camera pointed at the textured patch.</li>
+  <li>Small beats big: a fast, large move blurs the timing.</li>
+</ul>
+</div>
+</div>
+<p><b>Analysis.</b> First list the speed peaks (seconds from the first packet), then pick about ±1 s around each tap:</p>
+<pre>&amp; $act scripts/diagnostics/analyze_timing_take.py "$s/report-timing" "$s/timing" `
+    --list-speed-peaks
+&amp; $act scripts/diagnostics/analyze_timing_take.py "$s/report-timing" "$s/timing" `
+    --tap A0 A1 --tap B0 B1 --output "$s/timing-analysis"</pre>
+<p>Tap windows: A <span class="blank"></span> to <span class="blank"></span> s &nbsp; B <span class="blank"></span> to <span class="blank"></span> s</p>
+<div class="pass"><b>Pass if <code>timing.json</code> shows <code>passed: true</code></b>
+  Tap 1 delay <span class="blank s"></span> ms &nbsp; Tap 2 delay <span class="blank s"></span> ms &nbsp; <span class="box"></span>agree within 10 ms &nbsp; <span class="box"></span>no report gap over 100 ms<br>
+  <code>camera_minus_report_s</code> <span class="blank"></span> &nbsp;<span class="muted">Camera clock drift <span class="blank s"></span> ppm (information only)</span>
+</div>
+<h3>Studio export, compared by hand after shifting by the delay</h3>
+<table>
+  <tr><th style="width:45%">Question</th><th>Answer</th></tr>
+  <tr><td>Which columns track the measured joints? How closely?</td><td></td></tr>
+  <tr><td>Sample rate and timestamp source</td><td></td></tr>
+  <tr><td>Jaw field moves with the jaw (measured) or the slider (commanded)?</td><td></td></tr>
+</table>
+
+<h2>Step 3 · Depth scale and clearance <span class="time">15 min</span></h2>
+<p>Tool vertical. Read the tape from the table to the lens face: tape vertical, at eye level, same side of the camera each time, two readings each. Stay above 0.20 m. Clearance monitor closed.</p>
+<table>
+  <tr><th>Capture</th><th>Target (m)</th><th>Reading 1 (mm)</th><th>Reading 2 (mm)</th><th>Mean (mm)</th><th>Done</th></tr>
+  <tr><td><code>depth-01</code></td><td>0.22</td><td></td><td></td><td></td><td><span class="box"></span></td></tr>
+  <tr><td><code>depth-02</code></td><td>0.28</td><td></td><td></td><td></td><td><span class="box"></span></td></tr>
+  <tr><td><code>depth-03</code></td><td>0.35</td><td></td><td></td><td></td><td><span class="box"></span></td></tr>
+  <tr><td><code>depth-04</code></td><td>0.42</td><td></td><td></td><td></td><td><span class="box"></span></td></tr>
+</table>
+<pre>node scripts/diagnostics/capture_studio_pose.cjs "$s/depth-01" --rgbd      # then depth-02, depth-03, depth-04</pre>
+<p class="small muted">Judged in Step 5: depth-scale slope within 1.000 ± 0.010. If it fails, run the RealSense Viewer on-chip calibration and tare for the wrist camera, record the health score <span class="blank s"></span>, and redo this step before calibrating.</p>
+
+<h3>Clearance tape check</h3>
+<p>Copy <code>C:\Users\GUA-ADMIN\Downloads\IMG_2630.jpeg</code> into <code>$s/clearance/</code>. Tool vertical, fingers open, pads 54 mm above the table by tape. Then <code>Watch tape-check</code>.</p>
+<div class="pass"><b>Pass</b>
+  <span class="box"></span>camera reads 180 ± 8 mm: <span class="blank s"></span> &nbsp; <span class="box"></span>clearance 54 ± 8 mm: <span class="blank s"></span><br>
+  <span class="box"></span>lowering slowly: WARN before 30 mm (tape <span class="blank s"></span>), STOP before 15 mm (tape <span class="blank s"></span>) &nbsp; <span class="box"></span>covered lens gives STOP, never OK<br>
+  <span class="muted">If camera is right but clearance is off: change <code>fingertip_in_gripper_m[2]</code> in <code>wrist_clearance.json</code> by the difference, rerun, record old/new <span class="blank"></span>. If camera is off: stop.</span>
+</div>
+
+<h2>Step 4 · Calibration poses <span class="time">45 min</span></h2>
+<ul class="check">
+  <li><span class="box"></span>Window A, for the whole block; Ctrl+C when Step 4 is done:
+<pre>&amp; $act scripts/diagnostics/record_controller_report.py 192.168.1.220 "$s/report-calibration"</pre></li>
+  <li><span class="box"></span>Cube still at its scanned position.</li>
+</ul>
+<p>Window B: for each pose, <code>Pose view-NN</code>. The monitor runs while the operator positions; press Enter to capture. Camera 0.25–0.45 m above the table. Lean the wrist toward the clock direction (12 o'clock = straight out from the robot base), alternating about 15° and about 45°. Rolling joint 7 alone adds nothing.</p>
+<table class="small">
+  <tr><th>Pose</th><th>Lean toward</th><th>Lean</th><th>Done</th><th>Pose</th><th>Lean toward</th><th>Lean</th><th>Done</th></tr>
+  <tr><td>view-01</td><td>12 o'clock</td><td>15°</td><td><span class="box"></span></td><td>view-07</td><td>6 o'clock</td><td>15°</td><td><span class="box"></span></td></tr>
+  <tr><td>view-02</td><td>1 o'clock</td><td>45°</td><td><span class="box"></span></td><td>view-08</td><td>7 o'clock</td><td>45°</td><td><span class="box"></span></td></tr>
+  <tr><td>view-03</td><td>2 o'clock</td><td>15°</td><td><span class="box"></span></td><td>view-09</td><td>8 o'clock</td><td>15°</td><td><span class="box"></span></td></tr>
+  <tr><td>view-04</td><td>3 o'clock</td><td>45°</td><td><span class="box"></span></td><td>view-10</td><td>9 o'clock</td><td>45°</td><td><span class="box"></span></td></tr>
+  <tr><td>view-05</td><td>4 o'clock</td><td>15°</td><td><span class="box"></span></td><td>view-11</td><td>10 o'clock</td><td>15°</td><td><span class="box"></span></td></tr>
+  <tr><td>view-06</td><td>5 o'clock</td><td>45°</td><td><span class="box"></span></td><td>view-12</td><td>11 o'clock</td><td>45°</td><td><span class="box"></span></td></tr>
+</table>
+<p>After <code>view-01</code>, check the first plane before going on: expect a distance near the camera height and <code>check_rms_mm</code> under 1:</p>
+<pre>&amp; $act -c "
+from pathlib import Path
+from scripts.diagnostics.wrist_plane_capture import load_rgbd_pose, table_plane_observation
+c = Path('assets/calibration/hardware/20261113T223406Z/controller.json')
+p = load_rgbd_pose(Path('$s/view-01'), c)
+print(table_plane_observation(p.rgbd_root, p.probes['250122074608']))"</pre>
+<h3>Held-out poses</h3>
+<ul class="check">
+  <li><span class="box"></span><code>Pose held-parked</code>, with the cube top visible to the overhead camera</li>
+  <li><span class="box"></span><code>Pose held-pregrasp</code>, with the fingertips at least 13 cm above the table and the cube top visible to the overhead camera; watch the monitor while lowering</li>
+</ul>
+
+<h2>Step 5 · Fit and check <span class="time">20 min, offline</span></h2>
+<p>Use the tape means actually measured in Step 3 (mm) in place of 220/280/350/420.</p>
+<pre>$train = 1..12 | ForEach-Object { "$s/view-{0:d2}" -f $_ }
+&amp; $act scripts/diagnostics/fit_wrist_plane.py --train @train `
+    --heldout "$s/held-parked" "$s/held-pregrasp" --output "$s/fit"
+&amp; $act scripts/diagnostics/check_wrist_calibration.py --fit "$s/fit" --train @train `
+    --heldout "$s/held-parked" "$s/held-pregrasp" `
+    --depth-pair "$s/depth-01=220" --depth-pair "$s/depth-02=280" `
+    --depth-pair "$s/depth-03=350" --depth-pair "$s/depth-04=420" `
+    --output "$s/checks"</pre>
+<table>
+  <tr><th>From <code>fit.json</code></th><th>Value</th><th>Expect</th></tr>
+  <tr><td><code>tilt_spread_deg</code></td><td class="fill"></td><td>well above 8</td></tr>
+  <tr><td><code>lean_spread_deg</code></td><td class="fill"></td><td>above 3 (else "lean diversity": mix the leans)</td></tr>
+  <tr><td><code>translation_sigma_mm</code> / <code>offset_sigma_mm</code></td><td class="fill"></td><td>a few mm at most</td></tr>
+  <tr><td><code>selected</code></td><td class="fill"></td><td>"fitted"</td></tr>
+</table>
+<table>
+  <tr><th>From <code>checks.json</code></th><th>Value</th><th>Threshold</th><th>Pass</th></tr>
+  <tr><td>Leave-one-out (worst)</td><td class="fill"></td><td>≤ 0.3° and ≤ 2 mm</td><td><span class="box"></span></td></tr>
+  <tr><td>Bootstrap p95</td><td class="fill"></td><td>≤ 3 mm and ≤ 0.3°</td><td><span class="box"></span></td></tr>
+  <tr><td>Depth-scale slope</td><td class="fill"></td><td>1.000 ± 0.010</td><td><span class="box"></span></td></tr>
+  <tr><td>Cube top, overhead vs wrist</td><td class="fill"></td><td>≤ 3 mm (xy and z)</td><td><span class="box"></span></td></tr>
+  <tr><td><b>promote</b></td><td class="fill"></td><td colspan="2">true only if all four ran and passed and the fit selected the new mount</td></tr>
+</table>
+<p>Cube height by ruler (straight edge across the top, both sides): side 1 <span class="blank s"></span> mm, side 2 <span class="blank s"></span> mm, mean <span class="blank s"></span> mm. <span class="muted">Model 58 mm; earlier depth reading 63 mm.</span></p>
+
+<h3>Only if <code>promote: true</code>: promote the mount</h3>
+<pre>$old = (Get-Content assets/calibration/act_camera_optics.json -Raw |
+    ConvertFrom-Json).captured_at_utc -replace '[:+]', '-'
+Copy-Item assets/calibration/act_camera_optics.json `
+    "assets/calibration/act_camera_optics-$old.json"
+Copy-Item "$s/fit/candidate-act_camera_optics.json" assets/calibration/act_camera_optics.json
+&amp; $isaac scripts/diagnostics/render_camera_optics.py outputs/act/camera-optics/real `
+    "$s/optics-check"
+C:\IsaacLab3\.venv\Scripts\python.exe -m pytest -p no:cacheprovider -q</pre>
+<ul class="check">
+  <li><span class="box"></span>Prints <code>ACT_CAMERA_OPTICS_OK</code> &nbsp; <span class="box"></span>tests: 117 passed</li>
+  <li><span class="box"></span>Repeat the clearance tape check: <code>Watch tape-check-after</code>, same ± 8 mm: camera <span class="blank s"></span>, clearance <span class="blank s"></span></li>
+  <li><span class="box"></span>Base offset reported beyond its RMS? Note it: <span class="blank w"></span>. Do not edit <code>lab.py</code> without asking.</li>
+</ul>
+<div class="stop"><b>If <code>promote</code> is false:</b> keep the current calibration and write down which check failed or could not run: <span class="blank w"></span></div>
+
+<h2>Step 6 · Record</h2>
+<p>Write <code>$s/README.md</code> with:</p>
+<ul class="check">
+  <li><span class="box"></span>The gate decisions and the jaw-source choice</li>
+  <li><span class="box"></span>Every pass/fail number from Steps 1–5, with links to the raw directories</li>
+  <li><span class="box"></span>Report rate vs Studio export rate, side by side</li>
+  <li><span class="box"></span>The camera-to-arm delay</li>
+  <li><span class="box"></span>What is still blocked: the live command path, and the jaw if (b) or (c) was not approved</li>
+</ul>
+<p class="small muted"><code>outputs/</code> is not committed. Commit only a promoted calibration file, by explicit path.</p>
+
+<h3>Notes</h3>
+<table><tr><td style="height:24mm"></td></tr></table>
+
+<footer>Bench session 01 · generated 2026-11-30 from the plan on main (4aa54fe) · xArm7 at 192.168.1.220 · wrist D435i 250122074608 · overhead D435i 134322070512</footer>
+</body>
+</html>
