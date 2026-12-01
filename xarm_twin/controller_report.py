@@ -72,22 +72,46 @@ def split_stream(data: bytes) -> tuple[list[tuple[int, bytes]], bytes]:
     return packets, data[offset:]
 
 
-def load_recording(directory: Path) -> dict[str, np.ndarray]:
+RECV_HEADER = ["byte_offset", "nbytes", "host_mono_ns", "host_unix_ns"]
+
+
+def load_recording(directory: Path) -> dict[str, np.ndarray | int]:
     """Load `report.bin` and `report-recv.csv` written by the recorder.
 
     report-recv.csv has the header `byte_offset,nbytes,host_mono_ns,host_unix_ns`, one row per socket read
     (byte_offset is the offset of that read's first byte in report.bin). Each packet is stamped with the host
     times of the read that delivered its last byte.
+
+    The receive log is validated against report.bin: the header must be exactly RECV_HEADER, the rows must
+    start at offset 0, be contiguous (offset[i+1] == offset[i] + nbytes[i]) and end exactly at len(report.bin);
+    otherwise ValueError ("receive log ..."). Raw bytes are split first, so a corrupt length field in a trailing
+    header still raises ValueError ("length"). A short tail (fewer than 4 bytes, or a valid header without its
+    full packet, as when a recorder is stopped mid-packet) is dropped from the arrays and reported as the
+    integer `tail_bytes` in the result.
     """
     directory = Path(directory)
     data = (directory / "report.bin").read_bytes()
     with open(directory / "report-recv.csv", newline="") as f:
-        rows = list(csv.DictReader(f))
-    ends = np.array([int(r["byte_offset"]) + int(r["nbytes"]) for r in rows], dtype=np.int64)
-    mono_ns = np.array([int(r["host_mono_ns"]) for r in rows], dtype=np.int64)
-    unix_ns = np.array([int(r["host_unix_ns"]) for r in rows], dtype=np.int64)
+        reader = csv.reader(f)
+        header = next(reader, None)
+        if header != RECV_HEADER:
+            raise ValueError(f"receive log header {header}, expected {RECV_HEADER}")
+        rows = [r for r in reader if r]
+    try:
+        table = np.array([[int(v) for v in r] for r in rows], dtype=np.int64).reshape(len(rows), 4)
+    except ValueError as exc:
+        raise ValueError(f"receive log has a malformed row: {exc}") from exc
+    offsets, nbytes, mono_ns, unix_ns = table.T
+    ends = offsets + nbytes
+    if len(rows) and offsets[0] != 0:
+        raise ValueError(f"receive log starts at byte {offsets[0]}, expected 0")
+    if len(rows) > 1 and not np.array_equal(offsets[1:], ends[:-1]):
+        raise ValueError("receive log rows are not contiguous (gap or overlap in byte offsets)")
+    covered = int(ends[-1]) if len(rows) else 0
+    if covered != len(data):
+        raise ValueError(f"receive log covers {covered} bytes but report.bin has {len(data)}")
 
-    packets, _tail = split_stream(data)
+    packets, tail = split_stream(data)
     samples = [parse_packet(p) for _, p in packets]
     last_byte = np.array([off + PACKET_BYTES for off, _ in packets], dtype=np.int64)
     # First read whose end offset covers the packet's last byte delivered that byte.
@@ -102,4 +126,5 @@ def load_recording(directory: Path) -> dict[str, np.ndarray]:
         "state": np.array([s.state for s in samples], dtype=np.int64),
         "mode": np.array([s.mode for s in samples], dtype=np.int64),
         "command_count": np.array([s.command_count for s in samples], dtype=np.int64),
+        "tail_bytes": len(tail),
     }
