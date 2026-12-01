@@ -236,7 +236,7 @@ git commit -m "feat: read-only recorder for the controller's 100 Hz state report
   - `stream_stats(times_s, nominal_period_s) -> dict`: `count`, `median_period_ms`, `p99_period_ms`, `max_gap_ms`, `gaps` (list of `[start_s, duration_ms]` for intervals > `GAP_FACTOR × nominal`).
   - `fit_clock(device_s, host_s) -> dict`: least-squares `host = offset + (1 + drift) × device`; returns `offset_s`, `drift_ppm`, `residual_p99_ms`. Used for camera frames (device timestamp vs host arrival).
   - `frame_motion(gray_frames: np.ndarray (N,H,W) uint8) -> (N,)`: mean absolute difference to the previous frame (first value 0), on frames downsampled ×4.
-  - `estimate_lag(t_ref, s_ref, t_other, s_other, max_lag_s=LAG_SEARCH_S) -> dict`: z-score both signals on a common 1 ms grid over their overlap, cross-correlate over ±`max_lag_s`, refine the peak with a parabola. Returns `lag_s` (positive: `other` happens later than `ref`) and `peak_ratio` (best peak / best peak more than 30 ms away). Raises `ValueError` containing "ambiguous" when `peak_ratio < MIN_PEAK_RATIO`.
+  - `estimate_lag(t_ref, s_ref, t_other, s_other, max_lag_s=LAG_SEARCH_S) -> dict`: for every 1 ms shift within ±`max_lag_s`, correlate the `other` signal's real samples (z-scored) against the `ref` signal interpolated at those sample times minus the shift, then refine the best shift with a parabola. Interpolating the 30 Hz camera signal onto a 1 ms grid instead biased a 20 ms tap by up to 6.6 ms; this was ruled during execution. A peak at the edge of the search window raises `ValueError` too. Returns `lag_s` (positive: `other` happens later than `ref`) and `peak_ratio` (best peak / best peak more than 30 ms away). Raises `ValueError` containing "ambiguous" when `peak_ratio < MIN_PEAK_RATIO`.
   - `joints_at(query_s, report_t_s, joints, lag_s=0.0) -> (M,7)`: linear interpolation at `query_s - lag_s`; raises `ValueError` containing "gap" if any query falls inside an interval longer than `MAX_INTERPOLATION_GAP_S`, or "outside" if beyond the recording.
   - `MAX_TAP_DISAGREEMENT_S = 0.010`; `MAX_DRIFT_PPM = 100`; `MAX_MOTION_GAP_MS = 100`.
   - CLI `analyze_timing_take.py REPORT_DIR CAPTURE_DIR --tap START END --tap START END --output DIR`. `--tap` gives a window in seconds from the report's first packet around each operator tap (read from the operator's notes or phone video). It:
@@ -442,7 +442,10 @@ New-Item -ItemType Directory -Force "$s/clearance" | Out-Null
   2. the cameras: `& $act scripts/act_pipeline.py cameras --seconds 90 --capture "$s/timing/cameras" --report "$s/timing/camera-report.jsonl"`;
   3. a Studio Recording.
 
-  The operator holds still for 3 s, gives the wrist one sharp tap-and-stop, moves the arm through a slow pick-like path for about a minute, holds still, gives a second sharp tap-and-stop, and holds. Stop and export the Studio Recording, and keep the original file byte for byte.
+  The operator holds still for 3 s, gives the wrist one sharp tap-and-stop, moves the arm through a slow pick-like path for about a minute, holds still, gives a second sharp tap-and-stop, and holds. How to tap:
+  - The tap is a small, quick nudge that ends in stillness: about 1 cm, then hold. An out-and-back wiggle gives two motion peaks, and the analysis correctly refuses it as "ambiguous".
+  - Point the wrist camera at a textured patch (wood grain, not a blank wall) so the image clearly changes.
+  - A big, fast move saturates the image-motion signal and scatters a single tap's delay by about ±5 ms, close to the 10 ms agreement threshold. Keep it small. Stop and export the Studio Recording, and keep the original file byte for byte.
   Analysis: `& $act scripts/diagnostics/analyze_timing_take.py "$s/report-timing" "$s/timing" --tap A0 A1 --tap B0 B1 --output "$s/timing-analysis"`, with the two tap windows taken from the operator's notes.
   Pass (the flags in `timing.json`):
   - the delays at the two taps agree within 10 ms;
