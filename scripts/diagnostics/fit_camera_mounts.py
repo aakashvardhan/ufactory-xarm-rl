@@ -70,7 +70,9 @@ class Capture:
                 if self.rotation == 180:
                     points[:, :2] *= -1
                 clouds.append(points)
-            self.cloud = np.vstack(clouds)
+            # One median-depth cloud (even frames). Stacking both halves would list every pixel twice and double
+            # the point counts that checks such as cube_top's min_points compare against.
+            self.cloud = clouds[0]
             aligned = median_depth(raw["aligned_depth_z16"][::2], self.scale)
             self.aligned_depth = aligned[::-1, ::-1] if self.rotation == 180 else aligned
         self.normal, self.distance = fit_plane(clouds[0])

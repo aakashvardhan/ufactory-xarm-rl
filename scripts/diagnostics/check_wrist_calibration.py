@@ -10,8 +10,15 @@ fixed in ``xarm_twin/calibration_checks.py`` before any data:
   capture, with the wrist under the lab base (judged) and under the measured base offset (reported) when
   ``fit.json`` has one.
 
-``checks.json`` lists each check as ``{"value", "threshold", "pass"}`` or ``{"status": "not run", "reason"}``; its
-``pass`` is true only when at least one check ran and every check that ran passed. Promote the mount only then.
+``checks.json`` lists each check as ``{"value", "threshold", "pass"}`` or ``{"status": "not run", "reason"}``.
+Depth-pair captures that were given but yield no depth-scale fit are a FAIL with the reason, not "not run"; a
+non-finite judged value fails its check. Top-level verdicts:
+
+- ``pass``: all four checks ran and passed (any "not run" makes it false);
+- ``self_consistent``: leave-one-out and bootstrap ran and passed (the training views agree with each other; this
+  alone does not test the mount against an independent reference);
+- ``selected`` and ``meets_5px_target``: copied from ``fit.json``'s report;
+- ``promote``: ``pass`` and ``selected == "fitted"``. Promote the mount only when this is true.
 """
 
 import argparse
@@ -117,7 +124,7 @@ def heldout_cube(capture, controller, status, mount, base_pose, cube_xy):
 
 
 def depth_scale(depth_pairs, controller):
-    """Per-capture rows and the ``depth_scale_fit`` (or the reason it could not run)."""
+    """Per-capture rows, the ``depth_scale_fit`` (or None) and the check (see ``checks.depth_check``)."""
     rows, pairs = {}, []
     for capture, tape_mm in depth_pairs:
         row = {"capture": str(capture), "tape_mm": tape_mm}
@@ -130,19 +137,14 @@ def depth_scale(depth_pairs, controller):
             row.update(plane_distance_m=plane.distance_m, check_rms_mm=plane.check_rms_mm, samples=plane.samples)
             pairs.append((plane.distance_m, tape_mm / 1000))
         rows[capture.name] = row
-    if not depth_pairs:
-        return rows, None, checks.not_run("no --depth-pair captures given")
-    try:
-        fit = checks.depth_scale_fit(pairs)
-    except ValueError as error:
-        failed = {name: row["failure"] for name, row in rows.items() if "failure" in row}
-        return rows, None, checks.not_run(f"{error}" + (f" Failed captures: {failed}" if failed else ""))
-    return rows, fit, checks.judge_depth_scale(fit)
+    failed = {name: row["failure"] for name, row in rows.items() if "failure" in row}
+    fit, check = checks.depth_check(pairs, requested=len(depth_pairs), failures=failed)
+    return rows, fit, check
 
 
 def fail(output, result, error):
     result["error"] = str(error)
-    result["pass"] = False
+    result.update(checks.verdict({}, result.get("selected")))  # every verdict false: no check ran
     output.mkdir(parents=True, exist_ok=False)
     (output / "checks.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     raise SystemExit(f"Checks failed to run: {error} (details in {output / 'checks.json'})")
@@ -192,6 +194,8 @@ def main():
                        "depth_scale_tolerance": checks.DEPTH_SCALE_TOLERANCE,
                        "cube_agreement_mm": checks.CUBE_AGREEMENT_MM},
         "mount": {"color_to_gripper_opencv": mount.tolist(), "measured_base": base if base_pose is not None else None},
+        "selected": report.get("selected"),
+        "meets_5px_target": report.get("meets_5px_target"),
     }
 
     # 1. Training views, reloaded exactly as fit_wrist_plane.py does; failures are skipped.
@@ -238,13 +242,17 @@ def main():
     # 4. Verdicts.
     result["checks"] = {"leave_one_out": checks.judge_leave_one_out(loo), "bootstrap": checks.judge_bootstrap(boot),
                         "depth_scale": depth_check, "cube_agreement": cube_check}
-    result["pass"] = checks.overall_pass(result["checks"])
+    result.update(checks.verdict(result["checks"], result["selected"]))
     args.output.mkdir(parents=True, exist_ok=False)
     (args.output / "checks.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     for name, check in result["checks"].items():
         verdict = check.get("status") or ("pass" if check["pass"] else "FAIL")
-        print(f"{name}: {verdict}  {json.dumps(check.get('value', check.get('reason')))}")
-    print(f"overall pass: {result['pass']}")
+        reason = f"  ({check['reason']})" if check.get("reason") and check.get("status") is None else ""
+        print(f"{name}: {verdict}  {json.dumps(check.get('value', check.get('reason')))}{reason}")
+    print(f"self-consistent (leave-one-out + bootstrap): {result['self_consistent']}")
+    print(f"overall pass (all four checks): {result['pass']}")
+    print(f"fit.json selected: {result['selected']}  meets 5 px target: {result['meets_5px_target']}")
+    print(f"promote: {result['promote']}")
     print(f"Wrote {args.output / 'checks.json'}")
 
 

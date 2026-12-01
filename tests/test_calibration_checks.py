@@ -2,7 +2,21 @@ import numpy as np
 import pytest
 
 from calibration_fixtures import EXISTING, perturb, synthetic_plane_views
-from xarm_twin.calibration_checks import bootstrap_mount, cube_top, depth_scale_fit, leave_one_out
+from xarm_twin.calibration_checks import (
+    bootstrap_mount,
+    cube_top,
+    depth_check,
+    depth_scale_fit,
+    judge_bootstrap,
+    judge_cube,
+    judge_depth_scale,
+    judge_leave_one_out,
+    leave_one_out,
+    not_run,
+    overall_pass,
+    self_consistent,
+    verdict,
+)
 
 
 def test_leave_one_out_predicts_each_left_out_plane():
@@ -42,3 +56,81 @@ def test_cube_top_finds_the_face_centre():
 
 def test_cube_top_returns_none_when_the_cube_is_not_there():
     assert cube_top(cube_cloud((0.40, 0.10)), (0.60, 0.30)) is None
+
+
+def test_depth_scale_needs_three_distinct_tape_heights():
+    with pytest.raises(ValueError, match="pairs"):
+        depth_scale_fit([(0.22, 0.22), (0.22, 0.22), (0.35, 0.35)])
+    with pytest.raises(ValueError, match="pairs"):  # 4 pairs and a 0.13 m span, but only two heights 2 cm apart
+        depth_scale_fit([(0.22, 0.22), (0.23, 0.23), (0.35, 0.35), (0.35, 0.35)])
+    assert depth_scale_fit([(0.22, 0.22), (0.24, 0.24), (0.35, 0.35)])["pairs"] == 3
+
+
+LOO_OK = {"v1": {"angle_deg": 0.1, "distance_mm": 0.5}, "v2": {"angle_deg": 0.2, "distance_mm": -1.0}}
+BOOT_OK = {"draws": 10, "accepted": 10, "refused": 0, "translation_p95_mm": 1.0, "rotation_p95_deg": 0.1}
+DEPTH_OK = {"slope": 1.004, "offset_mm": -3.0, "max_residual_mm": 0.4, "pairs": 4, "tape_span_m": 0.2}
+CUBE_OK = {"held-parked": {"xy_mm": 1.0, "dz_mm": -1.5}}
+
+
+@pytest.mark.parametrize("name, check, passed", [
+    ("loo passes", judge_leave_one_out(LOO_OK), True),
+    ("a refused loo refit fails", judge_leave_one_out({**LOO_OK, "v3": {"refused": "degenerate"}}), False),
+    ("a nan loo residual fails", judge_leave_one_out({**LOO_OK, "v3": {"angle_deg": np.nan, "distance_mm": 0.1}}),
+     False),
+    ("an inf loo distance fails", judge_leave_one_out({**LOO_OK, "v3": {"angle_deg": 0.1, "distance_mm": np.inf}}),
+     False),
+    ("bootstrap passes", judge_bootstrap(BOOT_OK), True),
+    ("more than half the draws refused fails", judge_bootstrap({**BOOT_OK, "accepted": 4, "refused": 6}), False),
+    ("a nan bootstrap percentile fails", judge_bootstrap({**BOOT_OK, "rotation_p95_deg": np.nan}), False),
+    ("depth passes", judge_depth_scale(DEPTH_OK), True),
+    ("a nan depth slope fails", judge_depth_scale({**DEPTH_OK, "slope": np.nan}), False),
+    ("cube passes", judge_cube(CUBE_OK), True),
+    ("cube xy 3.5 mm fails", judge_cube({"held-parked": {"xy_mm": 3.5, "dz_mm": 0.0}}), False),
+    ("a nan cube distance fails", judge_cube({**CUBE_OK, "held-pregrasp": {"xy_mm": np.nan, "dz_mm": 0.0}}), False),
+])
+def test_each_check_judges_its_value(name, check, passed):
+    assert check["pass"] is passed, (name, check)
+
+
+def test_a_skipped_capture_alongside_a_compared_one_judges_only_the_compared_one():
+    check = judge_cube({**CUBE_OK, "held-pregrasp": {"reason": "no cube top"}})
+    assert check["pass"] is True
+    assert check["value"]["compared"] == ["held-parked"] and check["value"]["skipped"] == {"held-pregrasp": "no cube top"}
+
+
+def test_requested_depth_pairs_that_cannot_be_fitted_fail_instead_of_not_running():
+    fit, check = depth_check([(0.22, 0.22), (0.35, 0.35)], requested=4, failures={"depth-03": "unreadable"})
+    assert fit is None and check["pass"] is False and check.get("status") != "not run"
+    assert "pairs" in check["reason"] and "depth-03" in check["reason"]
+    fit, check = depth_check([], requested=0)
+    assert fit is None and check["status"] == "not run"
+    tape = np.array([0.22, 0.28, 0.35, 0.42])
+    fit, check = depth_check(list(zip(tape, tape)), requested=4)
+    assert check["pass"] is True and fit["slope"] == pytest.approx(1.0)
+
+
+PASSING = {"leave_one_out": judge_leave_one_out(LOO_OK), "bootstrap": judge_bootstrap(BOOT_OK),
+           "depth_scale": judge_depth_scale(DEPTH_OK), "cube_agreement": judge_cube(CUBE_OK)}
+
+
+@pytest.mark.parametrize("name, checks, selected, expected", [
+    ("all four pass, fitted selected", PASSING, "fitted",
+     {"pass": True, "self_consistent": True, "promote": True}),
+    ("all four pass, existing selected", PASSING, "existing",
+     {"pass": True, "self_consistent": True, "promote": False}),
+    ("all not run", {key: not_run("no data") for key in PASSING}, "fitted",
+     {"pass": False, "self_consistent": False, "promote": False}),
+    ("only loo and bootstrap pass", {**PASSING, "depth_scale": not_run("no pairs"),
+                                     "cube_agreement": not_run("no cube")}, "fitted",
+     {"pass": False, "self_consistent": True, "promote": False}),
+    ("a missing check", {key: PASSING[key] for key in ("leave_one_out", "bootstrap", "depth_scale")}, "fitted",
+     {"pass": False, "self_consistent": True, "promote": False}),
+    ("loo fails", {**PASSING, "leave_one_out": judge_leave_one_out({"v1": {"refused": "x"}})}, "fitted",
+     {"pass": False, "self_consistent": False, "promote": False}),
+    ("cube fails", {**PASSING, "cube_agreement": judge_cube({"h": {"xy_mm": 3.5, "dz_mm": 0}})}, "fitted",
+     {"pass": False, "self_consistent": True, "promote": False}),
+])
+def test_overall_pass_needs_every_independent_reference(name, checks, selected, expected):
+    result = verdict(checks, selected)
+    assert {key: result[key] for key in expected} == expected, name
+    assert overall_pass(checks) is expected["pass"] and self_consistent(checks) is expected["self_consistent"]
