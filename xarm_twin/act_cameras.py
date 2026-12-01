@@ -143,11 +143,17 @@ def capture_cameras(seconds, destination=None, *, operator_start=False, operator
     finally:
         for pipe in reversed(list(pipes.values())):
             pipe.stop()
-    report = {key: frame_metrics(frames[key], duration) for key in CAMERAS}
+    report, errors = {}, []
+    for key in CAMERAS:
+        try:
+            report[key] = frame_metrics(frames[key], duration)
+        except ValueError as error:  # keep checking; the frames and their timestamps are still written below
+            report[key] = {"frames": len(frames[key]), "error": str(error)}
+            errors.append(f"{key}: {error}")
     if operator_stop:
         report["capture_duration_s"] = duration
     report["profiles"] = profiles
-    if all(report[key]["clock_domains"] == ["timestamp_domain.system_time"] for key in CAMERAS):
+    if all(report[key].get("clock_domains") == ["timestamp_domain.system_time"] for key in CAMERAS):
         top = frame_times(frames["top_cam"])
         wrist = frame_times(frames["gripper_cam"])
         overlap = top[(top >= wrist[0]) & (top <= wrist[-1])]
@@ -159,6 +165,10 @@ def capture_cameras(seconds, destination=None, *, operator_start=False, operator
     if root is not None:
         (root / "capture.json").write_text(json.dumps({"schema": 1, "report": report, "frames": frames}) + "\n",
                                            encoding="utf-8")
+    if errors:  # the capture stays in its temporary folder: never renamed to look like a valid one
+        kept = f" Frames and timestamps kept in {root}." if root is not None else ""
+        raise ValueError("; ".join(errors) + kept)
+    if root is not None:
         root.rename(destination)
     return report
 
