@@ -34,16 +34,18 @@ from isaaclab.assets import Articulation, RigidObject, RigidObjectCfg  # noqa: E
 from isaaclab.sensors import Camera, CameraCfg  # noqa: E402
 
 from xarm_twin import cameras as cams  # noqa: E402
+from xarm_twin import lab  # noqa: E402
 from xarm_twin.assets import XARM7_CFG  # noqa: E402
+from xarm_twin.sensors import wrist_camera_cfg  # noqa: E402
 
 USD = os.path.join(ROOT, "assets", "usd")
 LOGS = os.path.join(ROOT, "logs")
 DT = 0.01
-CUBE_EDGE = 0.052
-PLATE = 0.010
-BOWL_FLOOR = 0.004  # collision floor thickness
-CUBE_START = (0.40, 0.0)
-BOWL_START = (0.42, 0.30)
+CUBE_EDGE = lab.CUBE_EDGE
+PLATE = lab.ROBOT_Z
+BOWL_FLOOR = lab.BOWL_FLOOR  # collision floor thickness
+CUBE_START = tuple(lab.CUBE_POS[:2])  # scanned A and B: both inside the overhead camera's view
+BOWL_START = tuple(lab.BOWL_POS[:2])
 
 
 def main():
@@ -53,7 +55,8 @@ def main():
         cfg = sim_utils.UsdFileCfg(usd_path=os.path.join(USD, file))
         cfg.func(f"/World/{name}", cfg)
     robot = Articulation(
-        XARM7_CFG.replace(prim_path="/World/Robot", init_state=XARM7_CFG.init_state.replace(pos=(0.0, 0.0, PLATE)))
+        XARM7_CFG.replace(prim_path="/World/Robot", init_state=XARM7_CFG.init_state.replace(
+            pos=lab.ROBOT_POS, rot=cams.xyzw(lab.ROBOT_QUAT)))
     )
     cube = RigidObject(RigidObjectCfg(
         prim_path="/World/Cube",
@@ -71,14 +74,7 @@ def main():
     ))
     # The wrist camera is created on the gripper link from the shared constants. The overhead camera is the
     # prim that build_scene.py wrote into lab_bench.usd.
-    lens = sim_utils.PinholeCameraCfg(
-        focal_length=cams.FOCAL_LENGTH, horizontal_aperture=cams.HORIZONTAL_APERTURE, clipping_range=cams.CLIPPING_RANGE
-    )
-    wrist = Camera(CameraCfg(
-        prim_path=f"/World/Robot/{cams.WRIST_PARENT}/wrist_cam", update_period=0.0, width=cams.WIDTH,
-        height=cams.HEIGHT, data_types=cams.DATA_TYPES, spawn=lens,
-        offset=CameraCfg.OffsetCfg(pos=cams.WRIST_POS, rot=cams.xyzw(cams.WRIST_QUAT), convention="opengl"),
-    ))
+    wrist = Camera(wrist_camera_cfg("/World/Robot", update_period=0.0))
     overhead = Camera(CameraCfg(
         prim_path="/World/Bench/OverheadCam/camera", update_period=0.0, width=cams.WIDTH, height=cams.HEIGHT,
         data_types=cams.DATA_TYPES, spawn=None,
@@ -143,11 +139,26 @@ def main():
     shoot("bench", (1.45, -0.80, 0.95), (0.25, 0.25, 0.30))
 
     # 2. The two depth cameras see what their poses say they should.
-    height = cams.OVERHEAD_POS[2]
     rgb, depth = depth_shot(overhead, "overhead")
-    check("overhead camera, depth to the bench top (median)", float(np.median(depth)), height - 0.005, height + 0.005)
-    raised = int(((depth > height - 0.07) & (depth < height - 0.01)).sum())
-    check("overhead camera, pixels 1 to 7 cm above the bench (bowl walls)", raised, 300, 20000)
+    fx, fy, cx, cy = cams.OVERHEAD_LENS.intrinsics()
+    k = overhead.data.intrinsic_matrices.torch[0]
+    check("overhead camera, reported cx minus calibrated (px)", k[0, 2].item() - cx, -0.01, 0.01)
+    # Back-project every pixel into the bench frame with the scanned pose and calibrated lens.
+    transform = np.array(lab.SCAN["camera_to_table_transform"])
+    vv, uu = np.mgrid[0:depth.shape[0], 0:depth.shape[1]]
+    rays = np.stack([(uu - cx) / fx, (vv - cy) / fy, np.ones(depth.shape)], -1) @ transform[:3, :3].T
+    pts = transform[:3, 3] + rays * np.where(np.isfinite(depth), depth, 0.0)[..., None]
+    # Rendered depth vs the analytic pinhole depth of the bench plane, away from A and B: off by a few mm
+    # if the renderer ignored the calibrated principal point.
+    plane = -transform[2, 3] / rays[..., 2]
+    hit = transform[:3, 3] + rays * plane[..., None]
+    clear = (np.hypot(hit[..., 0] - b[0].item(), hit[..., 1] - b[1].item()) > 0.15)         & (np.hypot(hit[..., 0] - c[0].item(), hit[..., 1] - c[1].item()) > 0.08) & (np.abs(pts[..., 2]) < 0.003)         & (hit[..., 0] > lab.BENCH_X0) & (hit[..., 0] < lab.BENCH_X0 + lab.BENCH_SIZE[0]) & (hit[..., 1] > lab.BENCH_Y0)
+    check("overhead camera, bench pixels compared with the analytic plane", float(clear.sum()), 5000, 1e9)
+    check("overhead camera, rendered minus analytic bench depth (median, m)", float(np.median((depth - plane)[clear])),
+          -0.002, 0.002)
+    near_bowl = np.hypot(pts[..., 0] - b[0].item(), pts[..., 1] - b[1].item()) < 0.10
+    raised = int((near_bowl & (pts[..., 2] > 0.01) & (pts[..., 2] < 0.07)).sum())
+    check("overhead camera, pixels 1 to 7 cm above the bench within 10 cm of the bowl (bowl walls)", raised, 300, 20000)
     check("overhead camera, colour contrast (standard deviation)", float(rgb.std()), 5, 128)
     rgb, depth = depth_shot(wrist, "wrist")
     check("wrist camera, nearest thing in view is its own fingers (1st percentile depth)",
