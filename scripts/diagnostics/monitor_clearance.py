@@ -157,13 +157,16 @@ def run(args, config, config_sha):
         crashed = True
         raise
     finally:
-        if started:
-            pipe.stop()
-        if log:
-            log.close()
+        # Tell the operator first: releasing a camera that was just lost can itself raise.
         print("\r" + render_line(STOPPED, console_width()), flush=True)  # never leave a stale OK on screen
         if crashed:
             beep("stop", wait=True)
+        try:
+            if started:
+                pipe.stop()
+        finally:
+            if log:
+                log.close()
 
 
 def main():

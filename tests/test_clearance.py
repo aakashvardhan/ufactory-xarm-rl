@@ -141,3 +141,21 @@ def test_monitor_crash_overwrites_the_status_and_sounds_stop_once(tmp_path, monk
     last = capsys.readouterr().out.rstrip("\n").split("\r")[-1]
     assert last.startswith("MONITOR STOPPED - no clearance reading")
     assert tones == [("stop", True)]
+
+
+def test_monitor_still_ends_on_stopped_when_releasing_a_lost_camera_fails(tmp_path, monkeypatch, capsys):
+    realsense = MagicMock()
+    pipe = realsense.pipeline.return_value
+    pipe.try_wait_for_frames.side_effect = RuntimeError("device lost")
+    pipe.stop.side_effect = RuntimeError("stop failed")
+    monkeypatch.setitem(sys.modules, "pyrealsense2", realsense)
+    tones = []
+    monkeypatch.setattr(monitor, "beep", lambda status, wait=False: tones.append((status, wait)))
+    args = monitor_args(tmp_path, seconds=10)
+    with pytest.raises(RuntimeError):
+        monitor.run(args, CONFIG, "sha")
+    last = capsys.readouterr().out.rstrip("\n").split("\r")[-1]
+    assert last.startswith("MONITOR STOPPED - no clearance reading")
+    assert tones == [("stop", True)]
+    pipe.stop.assert_called_once()
+    args.log.write_text("", encoding="utf-8")  # the log handle was closed, so the file is free to rewrite
