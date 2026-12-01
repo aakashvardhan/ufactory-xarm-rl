@@ -13,6 +13,7 @@ GAP_FACTOR = 1.5  # an interval longer than GAP_FACTOR x nominal period counts a
 MAX_INTERPOLATION_GAP_S = 0.05  # joints_at never interpolates across a longer interval
 LAG_SEARCH_S = 0.3  # estimate_lag searches lags within +-LAG_SEARCH_S
 MIN_PEAK_RATIO = 1.2  # the correlation peak must beat any other local maximum >= PEAK_SEPARATION_S away by this
+MIN_PEAK_CORRELATION = 0.5  # and its Pearson correlation must reach this (rejects unrelated signals / missed taps)
 PEAK_SEPARATION_S = 0.030
 GRID_S = 0.001
 
@@ -121,8 +122,10 @@ def estimate_lag(t_ref, s_ref, t_other, s_other, max_lag_s: float = LAG_SEARCH_S
 
     `peak_ratio` = best peak / best other local maximum at least 30 ms from it (within the search range); it is
     inf when there is no such local maximum or when that maximum is not positive. Raises ValueError containing
-    "ambiguous" when `peak_ratio < MIN_PEAK_RATIO` or the best peak is not positive, and ValueError when the
-    best peak lies on the edge of the search range (the true delay may lie outside it).
+    "ambiguous" when the best peak's correlation (`peak_correlation`) is below MIN_PEAK_CORRELATION (checked
+    first) or `peak_ratio < MIN_PEAK_RATIO`, and ValueError when the best peak lies on the edge of the search
+    range (the true delay may lie outside it). peak_ratio alone does not reject unrelated signals: noise gives
+    "distinct" peaks at r ~ 0.2.
     """
     t_ref, t_other = _times(t_ref, "reference times"), _times(t_other, "other times")
     s_ref = np.asarray(s_ref, dtype=np.float64).ravel()
@@ -147,11 +150,12 @@ def estimate_lag(t_ref, s_ref, t_other, s_other, max_lag_s: float = LAG_SEARCH_S
     with np.errstate(invalid="ignore", divide="ignore"):
         corr = np.where(norm > 0, (dense @ v) / norm, 0.0)
     best = int(np.argmax(corr))
+    peak = corr[best]
+    if peak < MIN_PEAK_CORRELATION:
+        raise ValueError(f"ambiguous: peak correlation {peak:.3f} < {MIN_PEAK_CORRELATION} "
+                         "(signals unrelated, or the event is outside the window or the lag search)")
     if best == 0 or best == corr.size - 1:
         raise ValueError(f"correlation peak at the edge of the +-{max_lag_s} s search; the delay may lie outside it")
-    peak = corr[best]
-    if peak <= 0:
-        raise ValueError("ambiguous: no positive correlation peak")
     interior = np.arange(1, corr.size - 1)
     local = interior[(corr[interior] > corr[interior - 1]) & (corr[interior] >= corr[interior + 1])]
     far = local[np.abs(local - best) * GRID_S >= PEAK_SEPARATION_S - 1e-9]
