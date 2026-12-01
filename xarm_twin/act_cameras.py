@@ -3,13 +3,19 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from queue import Queue
 from tempfile import mkdtemp
-from threading import Event
+from threading import Event, Thread
 import time
 
 import numpy as np
 
 from xarm_twin.act_data import CAMERAS, FPS, IMAGE_SHAPE, check_image, image_path, orient_usb_rgb
+
+# Frames, across both cameras, waiting for the disk: 10 s at 30 fps each, ~180 MB of RGB8 at 640x480. The capture
+# loops only queue frames, so a disk stall up to that long costs no camera frames. A longer one blocks the loops, and
+# the frame check then reports the frames the cameras dropped.
+WRITE_QUEUE_FRAMES = 2 * 10 * FPS
 
 
 def _start_rgb(rs, context, camera):
@@ -92,6 +98,17 @@ def capture_cameras(seconds, destination=None, *, operator_start=False, operator
             (root / camera).mkdir()
 
     stop = Event()
+    writes, write_errors = Queue(maxsize=WRITE_QUEUE_FRAMES), []
+
+    def write():
+        while (item := writes.get()) is not None:
+            if write_errors:
+                continue  # keep draining, so a capture loop never blocks on a full queue
+            try:
+                np.save(*item, allow_pickle=False)
+            except Exception as error:
+                write_errors.append(error)
+                stop.set()
 
     def capture(camera, pipe, begin):
         rows = []
@@ -105,10 +122,10 @@ def capture_cameras(seconds, destination=None, *, operator_start=False, operator
                 rows.append([frame.get_frame_number(), frame.get_timestamp(),
                              str(frame.get_frame_timestamp_domain()), received])
                 if root is not None:
-                    image = np.asanyarray(frame.get_data())
+                    # A copy: the frame goes back to librealsense now, and its memory with it, while the write waits.
+                    image = np.array(frame.get_data())
                     check_image(image)
-                    np.save(image_path(root, camera, len(rows) - 1), image, allow_pickle=False)
-                    del image
+                    writes.put((image_path(root, camera, len(rows) - 1), image))
         return rows
 
     pipes, profiles = {}, {}
@@ -127,19 +144,27 @@ def capture_cameras(seconds, destination=None, *, operator_start=False, operator
                 print(f"Recording {seconds:g} seconds from both cameras, starting in 2 seconds.", flush=True)
         start = time.monotonic() + 2
         duration = seconds
-        with ThreadPoolExecutor(max_workers=2) as workers:
-            futures = {key: workers.submit(capture, key, pipe, start) for key, pipe in pipes.items()}
-            if operator_stop:
-                while time.monotonic() < start + seconds:
-                    if any(future.done() and future.exception() for future in futures.values()):
-                        stop.set()
-                        break
-                    if entered() and time.monotonic() >= start + 1:
-                        duration = min(seconds, time.monotonic() - start)
-                        stop.set()
-                        break
-                    time.sleep(0.025)
-            frames = {key: future.result() for key, future in futures.items()}
+        writer = Thread(target=write, name="camera-writer")
+        writer.start()
+        try:
+            with ThreadPoolExecutor(max_workers=2) as workers:
+                futures = {key: workers.submit(capture, key, pipe, start) for key, pipe in pipes.items()}
+                if operator_stop:
+                    while time.monotonic() < start + seconds:
+                        if any(future.done() and future.exception() for future in futures.values()):
+                            stop.set()
+                            break
+                        if entered() and time.monotonic() >= start + 1:
+                            duration = min(seconds, time.monotonic() - start)
+                            stop.set()
+                            break
+                        time.sleep(0.025)
+                frames = {key: future.result() for key, future in futures.items()}
+        finally:  # the writer finishes every queued frame, and exits, even when a capture loop failed
+            writes.put(None)
+            writer.join()
+        if write_errors:
+            raise write_errors[0]
     finally:
         for pipe in reversed(list(pipes.values())):
             pipe.stop()
