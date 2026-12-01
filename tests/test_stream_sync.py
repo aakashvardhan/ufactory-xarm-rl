@@ -37,6 +37,23 @@ def test_lag_estimate_refuses_an_ambiguous_peak():
         estimate_lag(t, periodic, t, np.sin(2 * np.pi * 10 * (t - 0.02)))
 
 
+def test_lag_estimate_refuses_unrelated_signals():
+    rng = np.random.default_rng(1)  # without a correlation floor this seed gives a "distinct" peak at r = 0.21
+    t_arm = np.arange(0, 5, 0.01)
+    t_cam = np.arange(0, 5, 1 / 30)
+    with pytest.raises(ValueError, match="ambiguous"):
+        estimate_lag(t_arm, rng.random(t_arm.size), t_cam, rng.random(t_cam.size))
+
+
+def test_lag_estimate_refuses_a_delay_outside_the_window():
+    rng = np.random.default_rng(1)  # 5% noise; without a correlation floor this seed gives lag 0.26 s at r = 0.15
+    t_arm = np.arange(0, 5, 0.01)
+    t_cam = np.arange(0, 5, 1 / 30)
+    with pytest.raises(ValueError, match="ambiguous|edge"):
+        estimate_lag(t_arm, taps(t_arm) + rng.normal(0, 0.05, t_arm.size),
+                     t_cam, taps(t_cam - 0.5) + rng.normal(0, 0.05, t_cam.size))
+
+
 def test_joint_lookup_refuses_to_interpolate_across_a_gap():
     t = np.r_[np.arange(0, 1, 0.01), np.arange(1.2, 2, 0.01)]
     joints = np.tile(t[:, None], (1, 7))

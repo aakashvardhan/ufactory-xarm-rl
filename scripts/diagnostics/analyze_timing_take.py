@@ -43,6 +43,7 @@ from xarm_twin.stream_sync import (  # noqa: E402
     MAX_INTERPOLATION_GAP_S,
     MAX_MOTION_GAP_MS,
     MAX_TAP_DISAGREEMENT_S,
+    MIN_PEAK_CORRELATION,
     MIN_PEAK_RATIO,
     estimate_lag,
     fit_clock,
@@ -104,7 +105,8 @@ def analyze_tap(window, t0, t_speed, speed, frame_times, cameras_root) -> dict:
     ok = bool(lag["peak_ratio"] >= MIN_PEAK_RATIO)
     if np.isinf(lag["peak_ratio"]):
         lag["peak_ratio"] = "inf"  # no competing peak; keep timing.json strict JSON
-    return {**result, "frames": int(index.size), **lag, "peak_ratio_ok": ok}
+    return {**result, "frames": int(index.size), **lag, "peak_ratio_ok": ok,
+            "peak_correlation_ok": bool(lag["peak_correlation"] >= MIN_PEAK_CORRELATION)}
 
 
 def analyze(report_dir: Path, capture_dir: Path, windows: list[list[float]]) -> dict:
@@ -147,6 +149,7 @@ def analyze(report_dir: Path, capture_dir: Path, windows: list[list[float]]) -> 
     flags = {
         "taps_estimated": estimated,  # both windows gave an unambiguous peak inside +-LAG_SEARCH_S
         "taps_peak_ratio_ok": estimated and all(tap["peak_ratio_ok"] for tap in taps),
+        "taps_peak_correlation_ok": estimated and all(tap["peak_correlation_ok"] for tap in taps),
         "taps_agree": bool(estimated and disagreement <= MAX_TAP_DISAGREEMENT_S),
         "camera_drift_ok": all(clock["drift_ok"] for clock in clocks.values()),
         "report_max_gap_ok": bool(report_stats["max_gap_ms"] <= MAX_MOTION_GAP_MS),
@@ -162,6 +165,7 @@ def analyze(report_dir: Path, capture_dir: Path, windows: list[list[float]]) -> 
         "thresholds": {
             "GAP_FACTOR": GAP_FACTOR, "MAX_INTERPOLATION_GAP_S": MAX_INTERPOLATION_GAP_S,
             "LAG_SEARCH_S": LAG_SEARCH_S, "MIN_PEAK_RATIO": MIN_PEAK_RATIO,
+            "MIN_PEAK_CORRELATION": MIN_PEAK_CORRELATION,
             "MAX_TAP_DISAGREEMENT_S": MAX_TAP_DISAGREEMENT_S, "MAX_DRIFT_PPM": MAX_DRIFT_PPM,
             "MAX_MOTION_GAP_MS": MAX_MOTION_GAP_MS,
         },
