@@ -12,7 +12,7 @@ from xarm_twin import lab
 
 
 def check():
-    from pxr import Gf, Usd, UsdGeom, UsdPhysics
+    from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
 
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     stage = Usd.Stage.Open(os.path.join(root, "assets", "usd", "lab_scene.usd"))
@@ -113,13 +113,43 @@ def check():
         label = stage.GetPrimAtPath(f"/Scene/{name}/Label")
         assert label.GetCustomDataByKey("text") == letter
         assert stage.GetPrimAtPath(f"/Scene/{name}/Label/{letter}").IsA(UsdGeom.Mesh)
+    def hidden_by(path):
+        """The inactive ancestor that hides `path` in lab_scene.usd (a GUI edit), or None."""
+        for prefix in Sdf.Path(path).GetPrefixes():
+            prim = stage.GetPrimAtPath(prefix)
+            if prim and not prim.IsActive():
+                return str(prefix)
+        return None
+
+    bench_file = os.path.join(root, "assets", "usd", "lab_bench.usd")
+    bench_stage = Usd.Stage.Open(bench_file)
+    bench_root = bench_stage.GetDefaultPrim()
+
+    def bench_prim(path):
+        """A /Scene/Bench/... prim looked up in lab_bench.usd, the file the Isaac Lab tasks load."""
+        assert path.startswith("/Scene/Bench/"), path
+        return bench_stage.GetPrimAtPath(str(bench_root.GetPath()) + path[len("/Scene/Bench"):])
+
+    def detail(path):
+        """The prim at `path`, from lab_bench.usd when lab_scene.usd hides it. Hidden props stay in the tasks."""
+        hidden = hidden_by(path)
+        if not hidden:
+            return stage.GetPrimAtPath(path), matrix(path) if stage.GetPrimAtPath(path) else None
+        prim = bench_prim(path)
+        if not prim:
+            return prim, None
+        local, _ = UsdGeom.XformCache().ComputeRelativeTransform(prim, bench_root)
+        print(f"NOTE {path} is hidden in lab_scene.usd ({hidden} inactive); checked in lab_bench.usd", flush=True)
+        return prim, local * matrix("/Scene/Bench")
+
     for path in ("/Scene/Bench/Bench/WoodSurface", "/Scene/Bench/Equipment/Tower/Case",
                  "/Scene/RobotA/xarm7/gripper/xarm_gripper_base_link/CameraBracket/Upright",
                  "/Scene/RobotA/xarm7/gripper/xarm_gripper_base_link/wrist_cam/housing/Lens_0",
                  "/Scene/Bowl/RolledLip/Segment_0", "/Scene/Cube/Paper/Face_0"):
-        assert stage.GetPrimAtPath(path), f"Missing photo detail: {path}"
-    tower = stage.GetPrimAtPath("/Scene/Bench/Equipment/Tower/Case")
-    tower_position = matrix(str(tower.GetPath())).ExtractTranslation()
+        prim = detail(path)[0] if path.startswith("/Scene/Bench/") else stage.GetPrimAtPath(path)
+        assert prim, f"Missing photo detail: {path}"
+    tower, tower_matrix = detail("/Scene/Bench/Equipment/Tower/Case")
+    tower_position = tower_matrix.ExtractTranslation()
     tower_size = tower.GetAttribute("xformOp:scale").Get()
     for name, position, half_size in (("A", cube, lab.CUBE_EDGE / 2), ("B", bowl, 0.150 / 2)):
         assert any(abs(position[i] - tower_position[i]) > tower_size[i] / 2 + half_size for i in (0, 1)), \
