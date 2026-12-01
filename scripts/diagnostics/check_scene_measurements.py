@@ -8,6 +8,8 @@ import os
 
 from isaaclab.app import launch_simulation
 
+from xarm_twin import lab
+
 
 def check():
     from pxr import Gf, Usd, UsdGeom, UsdPhysics
@@ -53,19 +55,19 @@ def check():
         for name, position in (("cube", cube), ("bowl", bowl)):
             for axis in (0, 1):
                 close(f"physical scan {name} {'XY'[axis]}", position[axis], scan["object_xy_m"][name][axis])
-        close("cube rests on tabletop", cube[2] - top, .026)
+        close("cube rests on tabletop", cube[2] - top, lab.CUBE_EDGE / 2)
         close("bowl rests on tabletop", bowl[2] - top, 0)
     else:
         close("B rim to opposite top long edge", bowl[0] - 0.150 / 2 - top_edge, 0.143)
-        close("A top side to opposite top long edge", cube[0] - 0.052 / 2 - top_edge, 0.180)
+        close("A top side to opposite top long edge", cube[0] - lab.CUBE_EDGE / 2 - top_edge, 0.180)
         close("photo-reference J1 to B bottom-right rim corner", math.hypot(bowl[0] + 0.150 / 2 - 0.583,
                                                          bowl[1] + 0.150 / 2 - base_position[1]), 0.530)
     close("B edge-gap metadata", notes["bowl_top_edge_gap_m"], bowl[0] - .075 - top_edge)
-    close("A edge-gap metadata", notes["cube_top_edge_gap_m"], cube[0] - .026 - top_edge)
+    close("A edge-gap metadata", notes["cube_top_edge_gap_m"], cube[0] - lab.CUBE_EDGE / 2 - top_edge)
     close("current J1 to B corner metadata", notes["current_base_to_bowl_bottom_right_corner_m"],
           math.hypot(bowl[0] + 0.075 - base_position[0], bowl[1] + 0.075 - base_position[1]))
     assert cube[1] > bowl[1], "A should be to the right of B in IMG_2474"
-    for name, position, half_size in (("B", bowl, 0.150 / 2), ("A", cube, 0.052 / 2)):
+    for name, position, half_size in (("B", bowl, 0.150 / 2), ("A", cube, lab.CUBE_EDGE / 2)):
         assert any(abs(position[i] - base_position[i]) > 0.20 / 2 + half_size for i in (0, 1)), \
             f"{name} overlaps the robot mount plate"
 
@@ -119,7 +121,7 @@ def check():
     tower = stage.GetPrimAtPath("/Scene/Bench/Equipment/Tower/Case")
     tower_position = matrix(str(tower.GetPath())).ExtractTranslation()
     tower_size = tower.GetAttribute("xformOp:scale").Get()
-    for name, position, half_size in (("A", cube, 0.052 / 2), ("B", bowl, 0.150 / 2)):
+    for name, position, half_size in (("A", cube, lab.CUBE_EDGE / 2), ("B", bowl, 0.150 / 2)):
         assert any(abs(position[i] - tower_position[i]) > tower_size[i] / 2 + half_size for i in (0, 1)), \
             f"{name} overlaps the equipment tower"
     walls = list(stage.GetPrimAtPath("/Scene/Bench/Backdrop").GetChildren())

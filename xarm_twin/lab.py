@@ -35,7 +35,7 @@ ROBOT_POS = (ROBOT_X, ROBOT_Y, ROBOT_Z)
 ROBOT_QUAT = (math.cos(math.radians(ROBOT_YAW_DEG) / 2), 0.0, 0.0, math.sin(math.radians(ROBOT_YAW_DEG) / 2))  # w,x,y,z
 
 # ---- objects (m, kg) ----------------------------------------------------------------------------
-CUBE_EDGE = 0.052  # measured
+CUBE_EDGE = 0.058  # measured 2026-11-30 with a ruler: 58 +/- 2 mm on all sides (replaces an earlier 52 mm)
 CUBE_MASS = 0.050  # estimate
 BOWL_RIM, BOWL_BASE, BOWL_H = 0.150, 0.125, 0.065  # outer widths and height, estimate
 BOWL_WALL, BOWL_RIM_RADIUS = 0.002, 0.020
