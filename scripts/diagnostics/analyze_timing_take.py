@@ -7,9 +7,10 @@ Inputs (offline, no hardware):
   --tap START END  (twice) a window, in seconds from the report's first packet, around each operator tap
 
 Steps:
-  1. Report joint speed = norm of np.gradient(joints, t_host_unix_s). Packets delivered by one socket read share
-     one arrival time; only the last packet of each such group (the one whose arrival time is exact) is used for
-     the speed, so the gradient never divides by zero.
+  1. Report joint speed = norm of np.gradient(joints, t_sample_unix_s), over every packet. The controller's
+     packets can arrive in bursts (several per socket read), so arrival times are up to a burst interval late;
+     the sample times are reconstructed from the fixed controller period (controller_report.sample_times).
+     Tap windows and --list-speed-peaks count seconds from the first packet's sample time.
   2. Wrist (gripper_cam) image motion = frame_motion on the grey frames. A motion value compares frames k-1 and
      k, so it is placed at the midpoint of their timestamps (timestamp_ms / 1000, system-time domain, the same
      host clock as the report's t_host_unix_s). Placing it at frame k would add half a frame (~17 ms) of delay.
@@ -19,7 +20,8 @@ Steps:
 
 Writes OUTPUT/timing.json with every number, a flag per threshold, `camera_minus_report_s` (the mean of the two
 tap delays; positive means the camera's image of an event is stamped later than the report's packet) and
-`passed` (the bench plan's pass rule: both taps estimated, taps agree, no report gap over MAX_MOTION_GAP_MS).
+`passed` (the bench plan's pass rule: both taps estimated, taps agree, no report gap over MAX_MOTION_GAP_MS, and
+the sample-time reconstruction found no skipped samples: max_step_ms <= SAMPLE_DISCONTINUITY_MS).
 Exit code 0 when passed, 1 otherwise.
 
 Camera clock drift (`cameras.<cam>.drift_ppm`, flag `camera_drift_ok`) is informational and not part of `passed`:
@@ -43,7 +45,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 from xarm_twin.act_data import CAMERAS, image_path  # noqa: E402
-from xarm_twin.controller_report import NOMINAL_PERIOD_S, load_recording  # noqa: E402
+from xarm_twin.controller_report import NOMINAL_PERIOD_S, SAMPLE_DISCONTINUITY_MS, load_recording  # noqa: E402
 from xarm_twin.stream_sync import (  # noqa: E402
     GAP_FACTOR,
     LAG_SEARCH_S,
@@ -68,14 +70,16 @@ PEAK_LIST_SEPARATION_S = 0.5  # listed peaks are at least this far apart
 
 
 def report_speed(report: dict) -> tuple[np.ndarray, np.ndarray, int]:
-    """Joint speed (rad/s) at the packets whose arrival time is not shared with a later packet."""
-    t = np.asarray(report["t_host_unix_s"], dtype=np.float64)
-    last_of_read = np.r_[np.diff(t) > 0, True]
-    t_u, joints = t[last_of_read], np.asarray(report["joints_rad"])[last_of_read]
-    if t_u.size < 3:
-        raise ValueError(f"report has only {t_u.size} distinct arrival times")
-    speed = np.linalg.norm(np.gradient(joints, t_u, axis=0), axis=1)
-    return t_u, speed, int(t.size - t_u.size)
+    """Joint speed (rad/s) of every packet at its reconstructed sample time (`t_sample_unix_s`).
+
+    Also returns how many packets shared their socket read with a later packet (burst delivery, informational).
+    """
+    t = np.asarray(report["t_sample_unix_s"], dtype=np.float64)
+    if t.size < 3:
+        raise ValueError(f"report has only {t.size} packets")
+    speed = np.linalg.norm(np.gradient(np.asarray(report["joints_rad"]), t, axis=0), axis=1)
+    arrival = np.asarray(report["t_host_unix_s"], dtype=np.float64)
+    return t, speed, int(np.sum(np.diff(arrival) == 0))
 
 
 def speed_peaks(report: dict, count: int = DEFAULT_PEAKS, separation_s: float = PEAK_LIST_SEPARATION_S) -> list:
@@ -84,7 +88,7 @@ def speed_peaks(report: dict, count: int = DEFAULT_PEAKS, separation_s: float = 
     Returns [(seconds from the report's first packet, speed rad/s)], for choosing `--tap` windows.
     """
     t_speed, speed, _ = report_speed(report)
-    t0 = float(np.asarray(report["t_host_unix_s"])[0])
+    t0 = float(t_speed[0])
     chosen: list[int] = []
     for i in np.argsort(speed, kind="stable")[::-1]:
         if all(abs(t_speed[i] - t_speed[j]) >= separation_s for j in chosen):
@@ -137,14 +141,14 @@ def analyze_tap(window, t0, t_speed, speed, frame_times, cameras_root) -> dict:
 
 def analyze(report_dir: Path, capture_dir: Path, windows: list[list[float]]) -> dict:
     report = load_recording(report_dir)
-    t_report = np.asarray(report["t_host_unix_s"], dtype=np.float64)
+    t_report = np.asarray(report["t_host_unix_s"], dtype=np.float64)  # arrival times: the stream's health
     if t_report.size < 3:
         raise ValueError(f"report has only {t_report.size} packets")
-    t0 = float(t_report[0])
-    t_speed, speed, shared = report_speed(report)
+    t_speed, speed, shared = report_speed(report)  # sample times: when each joint value was true
+    t0 = float(t_speed[0])
     report_stats = stream_stats(t_report, NOMINAL_PERIOD_S)
     report_stats.update(packets=int(t_report.size), packets_sharing_a_read=shared, tail_bytes=int(report["tail_bytes"]),
-                        first_packet_unix_s=t0)
+                        first_packet_unix_s=t0, sample_timing=report["sample_timing"])
 
     cameras_root = Path(capture_dir) / "cameras"
     manifest = json.loads((cameras_root / "capture.json").read_text(encoding="utf-8"))
@@ -180,10 +184,13 @@ def analyze(report_dir: Path, capture_dir: Path, windows: list[list[float]]) -> 
         # Informational: system_time camera stamps are a host clock, so drift cannot fail for a hardware reason.
         "camera_drift_ok": all(clock["drift_ok"] for clock in clocks.values()),
         "report_max_gap_ok": bool(report_stats["max_gap_ms"] <= MAX_MOTION_GAP_MS),
+        # The sample-time reconstruction found no skipped samples, so the report's times can be trusted.
+        "report_sample_times_ok": bool(report["sample_timing"]["max_step_ms"] <= SAMPLE_DISCONTINUITY_MS),
         # Informational: every report interval is short enough for joints_at to interpolate across.
         "report_interpolable": bool(report_stats["max_gap_ms"] <= MAX_INTERPOLATION_GAP_S * 1e3),
     }
-    passed = flags["taps_estimated"] and flags["taps_agree"] and flags["report_max_gap_ok"]
+    passed = (flags["taps_estimated"] and flags["taps_agree"] and flags["report_max_gap_ok"]
+              and flags["report_sample_times_ok"])
     return {
         "schema": 1,
         "report_dir": str(report_dir),
@@ -193,7 +200,7 @@ def analyze(report_dir: Path, capture_dir: Path, windows: list[list[float]]) -> 
             "LAG_SEARCH_S": LAG_SEARCH_S, "MIN_PEAK_RATIO": MIN_PEAK_RATIO,
             "MIN_PEAK_CORRELATION": MIN_PEAK_CORRELATION,
             "MAX_TAP_DISAGREEMENT_S": MAX_TAP_DISAGREEMENT_S, "MAX_DRIFT_PPM": MAX_DRIFT_PPM,
-            "MAX_MOTION_GAP_MS": MAX_MOTION_GAP_MS,
+            "MAX_MOTION_GAP_MS": MAX_MOTION_GAP_MS, "SAMPLE_DISCONTINUITY_MS": SAMPLE_DISCONTINUITY_MS,
         },
         "report": report_stats,
         "cameras": clocks,
@@ -201,7 +208,7 @@ def analyze(report_dir: Path, capture_dir: Path, windows: list[list[float]]) -> 
         "tap_disagreement_s": disagreement,
         "camera_minus_report_s": float(np.mean(lags)) if estimated else None,
         "flags": flags,
-        "pass_rule": "taps_estimated and taps_agree and report_max_gap_ok",
+        "pass_rule": "taps_estimated and taps_agree and report_max_gap_ok and report_sample_times_ok",
         "passed": bool(passed),
     }
 

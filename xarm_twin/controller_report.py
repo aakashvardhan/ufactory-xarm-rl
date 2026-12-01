@@ -90,6 +90,63 @@ def first_length_field(data: bytes) -> int | None:
 
 RECV_HEADER = ["byte_offset", "nbytes", "host_mono_ns", "host_unix_ns"]
 
+ENVELOPE_WINDOW = 200  # packets (~2 s) per window when checking that the arrival envelope has no steps
+SAMPLE_DISCONTINUITY_MS = 5.0  # a step in the envelope above this (half a sample) means skipped or stalled samples
+
+
+def _lower_hull(x: np.ndarray, y: np.ndarray) -> list[int]:
+    """Indices of the lower convex hull of points sorted by x (monotone chain)."""
+    hull: list[int] = []
+    for i in range(len(x)):
+        while len(hull) >= 2:
+            a, b = hull[-2], hull[-1]
+            if (x[b] - x[a]) * (y[i] - y[a]) - (y[b] - y[a]) * (x[i] - x[a]) <= 0:
+                hull.pop()
+            else:
+                break
+        hull.append(i)
+    return hull
+
+
+def sample_times(arrival_s) -> tuple[np.ndarray, dict]:
+    """Reconstruct each packet's sample time from its arrival time.
+
+    The controller samples at a fixed period but the network can deliver several packets in one burst (at the
+    bench, ~5 packets every ~47 ms), so arrival times are late by up to a burst interval. Packet k was sampled at
+    a + k * period, and it cannot arrive before it was sampled, so the line lies under every arrival. Of those
+    lines, the one closest to the arrivals on average (the lower convex hull edge above the mean index) is used.
+    Its offset includes the smallest network latency, which is constant and below a millisecond on a direct link.
+
+    The fit assumes no skipped samples. `max_step_ms` checks that: the minimum of (arrival - fitted time) over
+    consecutive windows of ENVELOPE_WINDOW packets should be flat; a jump between neighbouring windows larger than
+    SAMPLE_DISCONTINUITY_MS means samples were skipped or the stream stalled, and the sample times are not trusted.
+
+    Returns (sample times in the arrival clock, info: period_s, arrival_latency_{median,p99,max}_ms, max_step_ms).
+    """
+    t = np.asarray(arrival_s, dtype=np.float64)
+    n = t.size
+    if n < 3:
+        raise ValueError(f"need at least 3 packets to fit sample times, got {n}")
+    k = np.arange(n, dtype=np.float64)
+    y = t - t[0]  # relative times keep the hull arithmetic exact enough
+    hull = _lower_hull(k, y)
+    mean_k = k.mean()
+    edge = next(j for j in range(len(hull) - 1) if k[hull[j + 1]] >= mean_k)
+    i0, i1 = hull[edge], hull[edge + 1]
+    period = (y[i1] - y[i0]) / (k[i1] - k[i0])
+    fitted = y[i0] + (k - k[i0]) * period
+    late = y - fitted  # >= 0 up to rounding
+    windows = [late[s:s + ENVELOPE_WINDOW].min() for s in range(0, n - ENVELOPE_WINDOW + 1, ENVELOPE_WINDOW)]
+    max_step = float(np.abs(np.diff(windows)).max()) * 1e3 if len(windows) >= 2 else 0.0
+    info = {
+        "period_s": float(period),
+        "arrival_latency_median_ms": float(np.median(late)) * 1e3,
+        "arrival_latency_p99_ms": float(np.percentile(late, 99)) * 1e3,
+        "arrival_latency_max_ms": float(late.max()) * 1e3,
+        "max_step_ms": max_step,
+    }
+    return t[0] + fitted, info
+
 
 def load_recording(directory: Path) -> dict[str, np.ndarray | int]:
     """Load `report.bin` and `report-recv.csv` written by the recorder.
@@ -104,6 +161,10 @@ def load_recording(directory: Path) -> dict[str, np.ndarray | int]:
     header still raises ValueError ("length"). A short tail (fewer than 4 bytes, or a valid header without its
     full packet, as when a recorder is stopped mid-packet) is dropped from the arrays and reported as the
     integer `tail_bytes` in the result. `packet_length` is the stream's length field (None for an empty stream).
+
+    `t_sample_mono_s` / `t_sample_unix_s` are the packets' reconstructed sample times (see `sample_times`), and
+    `sample_timing` its info dict (None below 3 packets, when the sample times are the arrival times). Use the
+    sample times for anything that needs when a joint value was true; the arrival times only say when it was read.
     """
     directory = Path(directory)
     data = (directory / "report.bin").read_bytes()
@@ -133,9 +194,21 @@ def load_recording(directory: Path) -> dict[str, np.ndarray | int]:
     # First read whose end offset covers the packet's last byte delivered that byte.
     read_idx = np.searchsorted(ends, last_byte, side="left")
     n = len(samples)
+    t_mono = mono_ns[read_idx] / 1e9 if n else np.zeros(0)
+    t_unix = unix_ns[read_idx] / 1e9 if n else np.zeros(0)
+    if n >= 3:
+        t_sample_mono, timing = sample_times(t_mono)
+        # The unix clock is adjustable; carry the mono sample times over with the median unix-mono offset of the reads.
+        unix_minus_mono = float(np.median(unix_ns - mono_ns)) / 1e9
+        t_sample_unix = t_sample_mono + unix_minus_mono
+    else:
+        t_sample_mono, t_sample_unix, timing = t_mono, t_unix, None
     return {
-        "t_host_unix_s": unix_ns[read_idx] / 1e9 if n else np.zeros(0),
-        "t_host_mono_s": mono_ns[read_idx] / 1e9 if n else np.zeros(0),
+        "t_host_unix_s": t_unix,
+        "t_host_mono_s": t_mono,
+        "t_sample_mono_s": t_sample_mono,
+        "t_sample_unix_s": t_sample_unix,
+        "sample_timing": timing,
         "joints_rad": np.array([s.joints_rad for s in samples], dtype=np.float64).reshape(n, 7),
         "tcp": np.array([s.tcp for s in samples], dtype=np.float64).reshape(n, 6),
         "torques": np.array([s.torques for s in samples], dtype=np.float64).reshape(n, 7),

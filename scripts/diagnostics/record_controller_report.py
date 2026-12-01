@@ -18,6 +18,14 @@ Rate statistics in summary.json use the host monotonic stamps of the reads. Seve
 share that read's stamp, so `median_interval_ms`, `p99_interval_ms` and `max_gap_ms` are computed over the reads
 that delivered at least one packet, and `rate_hz` = (packets - 1) / (last packet's stamp - first packet's stamp).
 
+The controller's packets can arrive in bursts (seen at the bench: ~5 packets every ~47 ms), which makes arrival
+stamps up to a burst interval late. Two measures, both receive-side only:
+  - the socket asks Windows to acknowledge every segment (SIO_TCP_SET_ACK_FREQUENCY = 1; `ack_frequency` in
+    summary.json says whether it applied), which stops a Nagle-style sender from holding packets back;
+  - `controller_report.sample_times` reconstructs each packet's sample time from the fixed controller period.
+    summary.json gives `sample_period_ms`, `arrival_latency_p99_ms` / `_max_ms` (how late arrivals were behind
+    the sample times) and `max_step_ms` / `sample_times_ok` (no skipped samples, so the sample times hold).
+
 A status line (seconds, bytes, packets) goes to stderr about every 5 s. The recording ends with end_reason
 "seconds" (--seconds reached), "stop" (Ctrl+C), "stalled" (connected but no data for --stall-seconds),
 "peer_closed", "reset" or "error". The exit code is 0 only for "seconds" or "stop" with a stream that parsed.
@@ -46,6 +54,7 @@ from xarm_twin.controller_report import (  # noqa: E402
     PACKET_BYTES,
     RECV_HEADER,
     REALTIME_PORT,
+    SAMPLE_DISCONTINUITY_MS,
     first_length_field,
     load_recording,
 )
@@ -57,6 +66,36 @@ CONNECT_TIMEOUT_S = 5.0
 DEFAULT_STALL_S = 2.0
 STATUS_PERIOD_S = 5.0
 CLEAN_END_REASONS = ("seconds", "stop")
+
+
+SIO_TCP_SET_ACK_FREQUENCY = 0x98000017  # _WSAIOW(IOC_VENDOR, 23)
+ACK_FREQUENCY = 1  # acknowledge every segment instead of every second one / on the delayed-ACK timer
+
+
+def set_ack_frequency(sock: socket.socket, frequency: int = ACK_FREQUENCY) -> dict:
+    """Ask Windows to acknowledge every received TCP segment on `sock` (SIO_TCP_SET_ACK_FREQUENCY).
+
+    A sender that waits for acknowledgements before sending more small segments (Nagle's algorithm) then sends each
+    packet when it is ready instead of in bursts. This changes only the TCP acknowledgements the host's network stack
+    sends anyway; the recorder still writes no application byte. Returns {"requested", "applied"[, "error"]};
+    failure is not fatal (the sample times are reconstructed either way).
+    """
+    result = {"requested": int(frequency), "applied": False}
+    if sys.platform != "win32":
+        return {**result, "error": "SIO_TCP_SET_ACK_FREQUENCY exists only on Windows"}
+    import ctypes
+    from ctypes import wintypes
+
+    ws2 = ctypes.WinDLL("ws2_32", use_last_error=True)
+    ws2.WSAIoctl.argtypes = [ctypes.c_size_t, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p,
+                             wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p, ctypes.c_void_p]
+    ws2.WSAIoctl.restype = ctypes.c_int
+    value, returned = wintypes.DWORD(frequency), wintypes.DWORD(0)
+    rc = ws2.WSAIoctl(sock.fileno(), SIO_TCP_SET_ACK_FREQUENCY, ctypes.byref(value), ctypes.sizeof(value),
+                      None, 0, ctypes.byref(returned), None, None)
+    if rc != 0:
+        return {**result, "error": f"WSAIoctl failed with WSA error {ws2.WSAGetLastError()}"}
+    return {**result, "applied": True}
 
 
 class ReadOnlySocket:
@@ -117,7 +156,9 @@ def record(host: str, output: Path, seconds: float | None, *, port: int = REALTI
     if partial.exists():
         raise FileExistsError(f"{partial} exists from an earlier run; remove it first")
 
-    sock = ReadOnlySocket(socket.create_connection((host, port), timeout=CONNECT_TIMEOUT_S))
+    raw = socket.create_connection((host, port), timeout=CONNECT_TIMEOUT_S)
+    ack_frequency = set_ack_frequency(raw)
+    sock = ReadOnlySocket(raw)
     started_utc = _utc_now()
     total = 0
     head = b""  # the first 4 bytes, for the status line's packet count
@@ -187,9 +228,19 @@ def record(host: str, output: Path, seconds: float | None, *, port: int = REALTI
         recording = load_recording(partial)
         summary.update(packets=len(recording["command_count"]), tail_bytes=recording["tail_bytes"],
                        **_rate_stats(partial))
+        timing = recording["sample_timing"] or {}
+        summary.update(
+            sample_period_ms=timing["period_s"] * 1e3 if timing else None,
+            arrival_latency_p99_ms=timing.get("arrival_latency_p99_ms"),
+            arrival_latency_max_ms=timing.get("arrival_latency_max_ms"),
+            max_step_ms=timing.get("max_step_ms"),
+            sample_times_ok=bool(timing) and timing["max_step_ms"] <= SAMPLE_DISCONTINUITY_MS,
+        )
     except ValueError as exc:  # corrupt length field or receive log out of step: keep the raw files, say so
         summary.update(packets=None, tail_bytes=None, rate_hz=None, median_interval_ms=None, p99_interval_ms=None,
-                       max_gap_ms=None, stream_error=str(exc))
+                       max_gap_ms=None, sample_period_ms=None, arrival_latency_p99_ms=None,
+                       arrival_latency_max_ms=None, max_step_ms=None, sample_times_ok=False, stream_error=str(exc))
+    summary["ack_frequency"] = ack_frequency
     summary["host_clock"] = host_clock.describe()
     summary["bytes_sent"] = 0  # by construction: ReadOnlySocket has no send path
     (partial / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
