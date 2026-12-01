@@ -1,5 +1,6 @@
 import socket
 import threading
+import time
 
 import pytest
 
@@ -78,6 +79,52 @@ def test_recorder_refuses_an_existing_output(tmp_path, monkeypatch):
     (tmp_path / "rec").mkdir()
     with pytest.raises(FileExistsError):
         record("127.0.0.1", tmp_path / "rec", seconds=0.1)
+
+
+def test_a_controller_that_stops_sending_without_closing_ends_as_stalled(tmp_path):
+    payload = b"".join(packet(count=i) for i in range(6))
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    release = threading.Event()
+
+    def serve():  # sends six packets 10 ms apart, then goes silent with the connection held open
+        connection, _ = server.accept()
+        for i in range(6):
+            connection.sendall(payload[87 * i:87 * (i + 1)])
+            time.sleep(0.010)
+        release.wait(10.0)
+        connection.close()
+        server.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    started = time.monotonic()
+    try:
+        summary = record("127.0.0.1", tmp_path / "rec", seconds=8.0, port=server.getsockname()[1], stall_seconds=0.6)
+    finally:
+        release.set()
+    assert summary["end_reason"] == "stalled"
+    assert time.monotonic() - started < 4.0
+    assert summary["packets"] == 6 and summary["packet_length"] == 87 and summary["bytes_sent"] == 0
+    assert summary["rate_hz"] is not None and summary["rate_hz"] > 0 and summary["max_gap_ms"] is not None
+    assert summary["host_clock"]["mono"]["function"] == "time.perf_counter_ns"
+    assert (tmp_path / "rec" / "report.bin").read_bytes() == payload
+
+
+@pytest.mark.parametrize("summary, code", [
+    ({"end_reason": "seconds", "packet_length": 87}, 0),
+    ({"end_reason": "stop", "packet_length": 87}, 0),
+    ({"end_reason": "stalled", "packet_length": 87}, 1),
+    ({"end_reason": "peer_closed", "packet_length": 87}, 1),
+    ({"end_reason": "reset", "packet_length": 87}, 1),
+    ({"end_reason": "seconds", "packet_length": 86, "stream_error": "packet length field 86"}, 1),
+])
+def test_main_exits_non_zero_unless_the_recording_ended_as_asked(tmp_path, monkeypatch, capsys, summary, code):
+    import scripts.diagnostics.record_controller_report as recorder
+
+    monkeypatch.setattr(recorder, "record", lambda *args, **kwargs: summary)
+    assert recorder.main(["127.0.0.1", str(tmp_path / "rec"), "--allow-host"]) == code
+    assert f"PACKET LENGTH FIELD: {summary['packet_length']}" in capsys.readouterr().out
 
 
 def test_stop_event_ends_a_recording_that_loads(tmp_path):
