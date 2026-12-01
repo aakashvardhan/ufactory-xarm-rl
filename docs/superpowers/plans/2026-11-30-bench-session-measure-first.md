@@ -432,32 +432,38 @@ New-Item -ItemType Directory -Force "$s/clearance" | Out-Null
 
 - [ ] **Step 1: Report stream, arm stationary (10 min).** Start `& $act scripts/diagnostics/record_controller_report.py 192.168.1.220 "$s/report-still" --seconds 60`, and take a Studio screenshot halfway.
   Pass:
-  - `summary.json` shows `bytes_sent: 0`, a median interval of 10 ± 1 ms, p99 < 20 ms and max gap < 100 ms;
+  - the recorder exits 0, and `summary.json` shows `bytes_sent: 0`, `rate_hz` of 100 ± 1 and `max_gap_ms` < 100;
   - all 7 joints from the report (converted to degrees) match Studio's display to its 0.1° resolution;
   - Studio shows no new error or warning and the same state and mode before and after.
-  If the first packet's length field is not 87, stop and fix Task 1's parser before going on (the raw bytes are already saved).
+
+  Note `packet_length` from the summary. The layout was taken from the SDK for 87-byte packets; the parser also accepts a constant longer packet and reads its first 87 bytes. The joint comparison with Studio is what confirms those bytes mean what we think, so do not skip it. Timestamps come from Windows' precise clocks (recorded in `summary.json`), because Python's default clocks on this PC tick every 15.6 ms.
 
 - [ ] **Step 2: Timing take (15 min).** Start, in order:
-  1. the report recorder (`report-timing`, `--seconds 120`);
-  2. the cameras: `& $act scripts/act_pipeline.py cameras --seconds 90 --capture "$s/timing/cameras" --report "$s/timing/camera-report.jsonl"`;
+  1. the report recorder (`report-timing`, `--seconds 120`) in its own PowerShell window, since it holds its console and prints a status line every 5 s;
+  2. the cameras, in a second window: `& $act scripts/act_pipeline.py cameras --seconds 90 --operator-start --capture "$s/timing/cameras" --report "$s/timing/camera-report.jsonl"` (press Enter when the operator is ready; recording starts 2 s later);
   3. a Studio Recording.
 
   The operator holds still for 3 s, gives the wrist one sharp tap-and-stop, moves the arm through a slow pick-like path for about a minute, holds still, gives a second sharp tap-and-stop, and holds. How to tap:
   - The tap is a small, quick nudge that ends in stillness: about 1 cm, then hold. An out-and-back wiggle gives two motion peaks, and the analysis correctly refuses it as "ambiguous".
   - Point the wrist camera at a textured patch (wood grain, not a blank wall) so the image clearly changes.
   - A big, fast move saturates the image-motion signal and scatters a single tap's delay by about ±5 ms, close to the 10 ms agreement threshold. Keep it small. Stop and export the Studio Recording, and keep the original file byte for byte.
-  Analysis: `& $act scripts/diagnostics/analyze_timing_take.py "$s/report-timing" "$s/timing" --tap A0 A1 --tap B0 B1 --output "$s/timing-analysis"`, with the two tap windows taken from the operator's notes.
-  Pass (the flags in `timing.json`):
-  - the delays at the two taps agree within 10 ms;
-  - camera clock drift under 100 ppm;
+  Analysis:
+  1. Find the taps: `& $act scripts/diagnostics/analyze_timing_take.py "$s/report-timing" "$s/timing" --list-speed-peaks` prints the largest joint-speed peaks as seconds from the first packet.
+  2. Pick a window of about ±1 s around each tap, then run `& $act scripts/diagnostics/analyze_timing_take.py "$s/report-timing" "$s/timing" --tap A0 A1 --tap B0 B1 --output "$s/timing-analysis"`.
+
+  Pass (`timing.json` `passed`):
+  - both taps give a delay;
+  - the two delays agree within 10 ms;
   - no report gap over 100 ms.
+
+  Camera clock drift is recorded for information only. The cameras stamp frames with the PC's own clock, so it cannot reveal a camera fault.
 
   Then compare the Studio export with the report by hand, since its format is unknown until seen. After shifting by `camera_minus_report_s`, note:
   - which export columns track the report's measured joints, and how closely;
   - the export's sample rate and timestamp source;
   - whether its jaw field changes when the jaw physically moves (measured) or when the slider moves (commanded).
 
-- [ ] **Step 3: Depth scale and clearance (15 min).** With the tool vertical, the operator holds the wrist camera at four heights, roughly 0.18, 0.25, 0.32 and 0.40 m, read off the tape from the table to the lens face. The 1% tolerance is about 2 mm over this range, so read carefully:
+- [ ] **Step 3: Depth scale and clearance (15 min).** With the tool vertical, the operator holds the wrist camera at four heights, roughly 0.22, 0.28, 0.35 and 0.42 m, read off the tape from the table to the lens face. Stay above 0.20 m: below that the depth is discarded. The fit needs at least three heights at least 2 cm apart. The 1% tolerance is about 2 mm over this range, so read carefully:
   - hook or butt the tape on the table and keep it vertical, not sloping;
   - read at eye level, level with the lens face;
   - read each height twice and use the mean;
@@ -469,17 +475,24 @@ New-Item -ItemType Directory -Force "$s/clearance" | Out-Null
 
 - [ ] **Step 4: Calibration poses (45 min).** Keep the report recorder running for the whole block (`report-calibration`). Then follow the calibration plan's Task 7 Steps 2–4, but take **12** training poses instead of 10 (`view-01..12`), alternating about 15° and about 45° leans in different directions, at 0.25–0.45 m, plus `held-parked` and `held-pregrasp`. Why 12: on synthetic data with 10 views, the bootstrap's rotation spread came out at 0.277°, just under its fixed 0.3° limit; 12 views give margin without moving the threshold. Run the clearance monitor while positioning, then `Pose` each.
 
+  For the two-camera cube check:
+  - Leave the cube exactly where the table scan put it, `lab.CUBE_POS`, for the whole block; the check searches within 6 cm of it.
+  - In both held-out poses, make sure the gripper does not hide the cube top from the overhead camera.
+  - In `held-pregrasp`, keep the fingertips at least 13 cm above the table, so the overhead camera cannot mistake them for the cube top.
+
 - [ ] **Step 5: Fit and check (offline, 20 min).**
   ```powershell
   $train = 1..12 | ForEach-Object { "$s/view-{0:d2}" -f $_ }
   & $act scripts/diagnostics/fit_wrist_plane.py --train @train --heldout "$s/held-parked" "$s/held-pregrasp" --output "$s/fit"
   & $act scripts/diagnostics/check_wrist_calibration.py --fit "$s/fit" --train @train --heldout "$s/held-parked" "$s/held-pregrasp" `
-      --depth-pair "$s/depth-01=180" --depth-pair "$s/depth-02=250" --depth-pair "$s/depth-03=320" --depth-pair "$s/depth-04=400" `
+      --depth-pair "$s/depth-01=220" --depth-pair "$s/depth-02=280" --depth-pair "$s/depth-03=350" --depth-pair "$s/depth-04=420" `
       --output "$s/checks"
   ```
-  Use the tape readings actually taken. Promote the mount, using the calibration plan's Task 7 Step 6, only if:
-  - `fit.json` selects the fitted mount;
-  - `checks.json` overall `pass` is true: leave-one-out, bootstrap, depth scale, and the two-camera cube top within 3 mm.
+  Use the tape readings actually taken. Promote the mount, using the calibration plan's Task 7 Step 6, only if `checks.json` shows `promote: true`. That requires:
+  - the fit selected the new mount;
+  - all four checks ran and passed: leave-one-out, bootstrap, depth scale, and the two-camera cube top within 3 mm.
+
+  A check that could not run blocks promotion. `self_consistent` (leave-one-out plus bootstrap) is reported separately and is not enough on its own.
 
   Otherwise keep the current calibration and record which check failed. Measure the cube height with the ruler and record it beside the two-camera cube-top heights; it is a third, physical reference (a ruler gave 58 ± 2 mm on every side on 2026-11-30, which the model now uses; the earlier depth reading was 63 mm). To read it to about 1 mm without calipers:
   1. Stand the ruler upright against one side of the cube, zero end on the table.
