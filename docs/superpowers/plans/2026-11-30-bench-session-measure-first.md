@@ -467,11 +467,11 @@ New-Item -ItemType Directory -Force "$s/clearance" | Out-Null
   Pass: `depth_scale_fit` slope within 1.000 ± 0.010. If it fails, run the RealSense Viewer on-chip calibration and tare for the wrist camera, record its health score, and redo this step before calibrating.
   Then do the clearance tape check from the calibration plan's Task 7 Step 1: about 180 mm camera, 54 mm fingertip, WARN before 30 mm, STOP before 15 mm, and a covered lens gives STOP.
 
-- [ ] **Step 4: Calibration poses (40 min).** Keep the report recorder running for the whole block (`report-calibration`). Then follow the calibration plan's Task 7 Steps 2–4: 10 training poses alternating about 15° and about 45° leans in different directions, at 0.25–0.45 m, plus `held-parked` and `held-pregrasp`. Run the clearance monitor while positioning, then `Pose` each.
+- [ ] **Step 4: Calibration poses (45 min).** Keep the report recorder running for the whole block (`report-calibration`). Then follow the calibration plan's Task 7 Steps 2–4, but take **12** training poses instead of 10 (`view-01..12`), alternating about 15° and about 45° leans in different directions, at 0.25–0.45 m, plus `held-parked` and `held-pregrasp`. Why 12: on synthetic data with 10 views, the bootstrap's rotation spread came out at 0.277°, just under its fixed 0.3° limit; 12 views give margin without moving the threshold. Run the clearance monitor while positioning, then `Pose` each.
 
 - [ ] **Step 5: Fit and check (offline, 20 min).**
   ```powershell
-  $train = 1..10 | ForEach-Object { "$s/view-{0:d2}" -f $_ }
+  $train = 1..12 | ForEach-Object { "$s/view-{0:d2}" -f $_ }
   & $act scripts/diagnostics/fit_wrist_plane.py --train @train --heldout "$s/held-parked" "$s/held-pregrasp" --output "$s/fit"
   & $act scripts/diagnostics/check_wrist_calibration.py --fit "$s/fit" --train @train --heldout "$s/held-parked" "$s/held-pregrasp" `
       --depth-pair "$s/depth-01=180" --depth-pair "$s/depth-02=250" --depth-pair "$s/depth-03=320" --depth-pair "$s/depth-04=400" `
