@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 
 from tests_support_report import packet
-from scripts.diagnostics.analyze_timing_take import analyze, main
+from scripts.diagnostics.analyze_timing_take import analyze, main, report_speed
+from xarm_twin.controller_report import load_recording
 
 T0_UNIX_S = 1_780_000_000.0
 TAPS_S = (3.0, 9.0)
@@ -19,17 +20,28 @@ def joint1(t):
     return sum(0.01 * (1 + np.tanh((np.asarray(t) - tap) / 0.024)) for tap in TAPS_S)  # logistic, no overflow
 
 
-def write_report(directory, seconds=12.0):
-    """report.bin + report-recv.csv: one 100 Hz packet per read, stamped like the recorder does."""
+def write_report(directory, seconds=12.0, burst_s=None):
+    """report.bin + report-recv.csv stamped like the recorder does.
+
+    Without `burst_s`, one 100 Hz packet per read. With it, the packets sampled before each `burst_s` tick are
+    delivered together in one read at that tick (what the controller did at the bench on 2026-12-01: ~5 per 47 ms).
+    """
     directory.mkdir()
     t = np.arange(0, seconds, 0.010)
     stream = b"".join(packet(count=i % 65536, joints=(float(joint1(ti)),) + (0.0,) * 6) for i, ti in enumerate(t))
     (directory / "report.bin").write_bytes(stream)
+    if burst_s is None:
+        reads = [(i, i + 1, ti) for i, ti in enumerate(t)]
+    else:
+        tick = np.ceil((t + 1e-9) / burst_s) * burst_s
+        starts = np.flatnonzero(np.r_[True, np.diff(tick) > 0])
+        ends = np.r_[starts[1:], len(t)]
+        reads = [(a, b, tick[a]) for a, b in zip(starts, ends)]
     with open(directory / "report-recv.csv", "w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["byte_offset", "nbytes", "host_mono_ns", "host_unix_ns"])
-        for i, ti in enumerate(t):
-            writer.writerow([87 * i, 87, int(round((100 + ti) * 1e9)), int(round((T0_UNIX_S + ti) * 1e9))])
+        for a, b, at in reads:
+            writer.writerow([87 * a, 87 * (b - a), int(round((100 + at) * 1e9)), int(round((T0_UNIX_S + at) * 1e9))])
     return directory
 
 
@@ -57,6 +69,17 @@ def test_a_camera_that_sees_the_taps_60_ms_late_gives_a_positive_delay(tmp_path)
     take = write_cameras(tmp_path / "take")
     result = analyze(report, take, [[2.5, 3.6], [8.5, 9.6]])
     assert result["camera_minus_report_s"] == pytest.approx(DELAY_S, abs=0.005), result["taps"]
+    assert result["passed"] is True, result["flags"]
+
+
+def test_burst_delivered_report_uses_every_packet_at_its_sample_time(tmp_path):
+    report = write_report(tmp_path / "report", burst_s=0.047)
+    t_speed, _, _ = report_speed(load_recording(report))
+    assert np.median(np.diff(t_speed)) == pytest.approx(0.010, abs=1e-4)  # not one speed sample per 47 ms burst
+    take = write_cameras(tmp_path / "take")
+    result = analyze(report, take, [[2.5, 3.6], [8.5, 9.6]])
+    assert result["camera_minus_report_s"] == pytest.approx(DELAY_S, abs=0.005), result["taps"]
+    assert result["flags"]["report_sample_times_ok"] is True
     assert result["passed"] is True, result["flags"]
 
 

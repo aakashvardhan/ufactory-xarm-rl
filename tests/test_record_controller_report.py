@@ -4,8 +4,10 @@ import time
 
 import pytest
 
+import sys
+
 from tests_support_report import packet
-from scripts.diagnostics.record_controller_report import ReadOnlySocket, main, record
+from scripts.diagnostics.record_controller_report import ReadOnlySocket, main, record, set_ack_frequency
 from xarm_twin.controller_report import load_recording
 
 
@@ -37,6 +39,8 @@ def test_recorder_sends_nothing_and_keeps_the_exact_bytes(tmp_path):
     summary = record("127.0.0.1", tmp_path / "rec", seconds=1.0, port=port)
     assert (tmp_path / "rec" / "report.bin").read_bytes() == payload
     assert summary["packets"] == 5 and summary["bytes_sent"] == 0
+    assert summary["ack_frequency"]["requested"] == 1
+    assert {"sample_period_ms", "arrival_latency_p99_ms", "max_step_ms", "sample_times_ok"} <= set(summary)
     assert received == [b""]  # the fake controller saw zero bytes from the recorder
     assert list(load_recording(tmp_path / "rec")["command_count"]) == [0, 1, 2, 3, 4]
 
@@ -61,6 +65,19 @@ def test_cli_refuses_the_second_arm_without_allow_host(tmp_path, monkeypatch):
         main(["192.168.1.241", str(tmp_path / "rec")])
     assert exc.value.code != 0
     assert not (tmp_path / "rec").exists()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="SIO_TCP_SET_ACK_FREQUENCY is a Windows socket option")
+def test_ack_frequency_is_set_on_a_windows_tcp_socket():
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    client = socket.create_connection(server.getsockname())
+    try:
+        assert set_ack_frequency(client) == {"requested": 1, "applied": True}
+    finally:
+        client.close()
+        server.close()
 
 
 def test_read_only_socket_cannot_send():

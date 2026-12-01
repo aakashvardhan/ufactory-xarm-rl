@@ -2,7 +2,36 @@ import numpy as np
 import pytest
 
 from tests_support_report import JOINTS, TCP, packet
-from xarm_twin.controller_report import PACKET_BYTES, load_recording, parse_packet, split_stream
+from xarm_twin.controller_report import (
+    PACKET_BYTES, SAMPLE_DISCONTINUITY_MS, load_recording, parse_packet, sample_times, split_stream,
+)
+
+PERIOD_S = 0.010058  # the controller period measured at the bench on 2026-12-01
+LATENCY_S = 0.0008
+
+
+def burst_arrivals(n, period=PERIOD_S, burst=0.047, start=100.0):
+    """Sample times at `period`; each packet arrives at the next `burst` tick after sample + latency."""
+    sample = start + np.arange(n) * period
+    arrival = start + np.ceil((sample + LATENCY_S - start) / burst) * burst
+    return sample, arrival
+
+
+def test_sample_times_undo_burst_delivery():
+    sample, arrival = burst_arrivals(6000)
+    t, info = sample_times(arrival)
+    assert np.max(np.abs(t - (sample + LATENCY_S))) < 0.001
+    assert info["period_s"] == pytest.approx(PERIOD_S, abs=1e-7)
+    assert info["arrival_latency_max_ms"] > 40  # the bursts stay visible in the report
+    assert info["max_step_ms"] < 1.0
+
+
+@pytest.mark.parametrize("at", [700, 3000, 5100])
+def test_sample_times_expose_skipped_controller_samples(at):
+    _, arrival = burst_arrivals(6000)
+    keep = np.r_[0:at, at + 5:6000]  # the controller skipped 5 samples (50 ms)
+    _, info = sample_times(arrival[keep])
+    assert info["max_step_ms"] > SAMPLE_DISCONTINUITY_MS
 
 
 def test_packet_fields_follow_the_sdk_layout():
@@ -43,6 +72,10 @@ def test_load_recording_stamps_each_packet_with_the_read_that_delivered_its_last
     assert rec["joints_rad"].shape == (3, 7) and rec["tcp"].shape == (3, 6) and rec["torques"].shape == (3, 7)
     assert rec["state"].tolist() == [2, 2, 2] and rec["mode"].tolist() == [2, 2, 2]
     np.testing.assert_allclose(rec["joints_rad"][0], JOINTS, atol=1e-6)
+    # Sample times sit on one line under the arrivals; the unix ones keep the mono ones' spacing.
+    assert np.all(rec["t_sample_mono_s"] <= rec["t_host_mono_s"] + 1e-9)
+    np.testing.assert_allclose(np.diff(rec["t_sample_unix_s"]), np.diff(rec["t_sample_mono_s"]), atol=1e-6)
+    assert rec["sample_timing"]["period_s"] > 0
 
 
 def padded(length, **fields):
