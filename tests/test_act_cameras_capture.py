@@ -8,7 +8,7 @@ import types
 import numpy as np
 import pytest
 
-from xarm_twin.act_cameras import capture_cameras, host_clock_domain
+from xarm_twin.act_cameras import RGB_EXPOSURE, RGB_GAIN, capture_cameras, host_clock_domain
 from xarm_twin.act_data import CAMERAS, FPS, IMAGE_SHAPE, image_path
 
 # capture_cameras discards frames for 2 s after it starts its pipelines, then records; the fake wrist camera loses
@@ -19,8 +19,17 @@ SKIP_AT = int(2.5 * FPS)
 QUEUE_FRAMES = 2
 
 
-def fake_realsense(skip_camera=None, image_shape=IMAGE_SHAPE, domain="timestamp_domain.system_time"):
+# The D435i colour sensor's exposure steps (units of 100 us), measured 2026-12-01: other requests snap to one of them.
+EXPOSURE_STEPS = (39, 78, 156, 312)
+
+
+def fake_realsense(skip_camera=None, image_shape=IMAGE_SHAPE, domain="timestamp_domain.system_time",
+                   exposure_steps=EXPOSURE_STEPS):
     """A pyrealsense2 stand-in: two cameras streaming 30 fps RGB frames with host-time stamps.
+
+    Each camera's colour sensor starts on auto-exposure (exposure 156, gain 64, the device defaults) and snaps an
+    exposure request to the nearest of `exposure_steps`. `rs.sensors` maps serial -> sensor and `rs.started` /
+    `rs.stopped` list the serials of pipelines started and stopped, for the tests to inspect.
 
     Each camera produces frame k at k / FPS after its first read, whether or not anyone reads it, and keeps only the
     newest QUEUE_FRAMES for a late reader. Every frame is written into the same buffer, stamped with its counter in
@@ -28,7 +37,22 @@ def fake_realsense(skip_camera=None, image_shape=IMAGE_SHAPE, domain="timestamp_
     """
     rs = types.SimpleNamespace(stream=types.SimpleNamespace(color="color"),
                                format=types.SimpleNamespace(rgb8="rgb8"),
-                               camera_info=types.SimpleNamespace(serial_number="serial"))
+                               camera_info=types.SimpleNamespace(serial_number="serial"),
+                               option=types.SimpleNamespace(enable_auto_exposure="enable_auto_exposure",
+                                                            exposure="exposure", gain="gain"),
+                               sensors={}, started=[], stopped=[])
+
+    class ColorSensor:
+        def __init__(self):
+            self.options = {"enable_auto_exposure": 1.0, "exposure": 156.0, "gain": 64.0}
+
+        def set_option(self, option, value):
+            if option == "exposure":
+                value = min(exposure_steps, key=lambda step: abs(step - value))
+            self.options[option] = float(value)
+
+        def get_option(self, option):
+            return self.options[option]
 
     class Frame:
         def __init__(self, number, stamp_ms, data):
@@ -64,7 +88,10 @@ def fake_realsense(skip_camera=None, image_shape=IMAGE_SHAPE, domain="timestamp_
             lens = types.SimpleNamespace(fx=600.0, fy=600.0, ppx=320.0, ppy=240.0)
             video = types.SimpleNamespace(get_intrinsics=lambda: lens)
             stream = types.SimpleNamespace(as_video_stream_profile=lambda: video)
-            return types.SimpleNamespace(get_stream=lambda kind: stream)
+            sensor = rs.sensors.setdefault(self.serial, ColorSensor())
+            device = types.SimpleNamespace(first_color_sensor=lambda: sensor)
+            rs.started.append(self.serial)
+            return types.SimpleNamespace(get_stream=lambda kind: stream, get_device=lambda: device)
 
         def try_wait_for_frames(self, timeout_ms):
             if self.first is None:
@@ -80,7 +107,7 @@ def fake_realsense(skip_camera=None, image_shape=IMAGE_SHAPE, domain="timestamp_
             return True, Frames(Frame(number, stamp_ms, self.buffer))
 
         def stop(self):
-            pass
+            rs.stopped.append(self.serial)
 
     class Config:
         def enable_device(self, serial):
@@ -221,3 +248,25 @@ def test_a_capture_on_the_mapped_camera_clock_reports_the_camera_pairing(tmp_pat
     monkeypatch.setitem(sys.modules, "pyrealsense2", fake_realsense(domain=GLOBAL))
     report = capture_cameras(1.5)
     assert report["nearest_camera_timestamp_delta_ms"]["max"] < 1000 / FPS
+
+
+def test_a_capture_records_on_a_fixed_exposure_and_says_which(tmp_path, monkeypatch):
+    """Auto-exposure moves when each image is taken, scene by scene; the capture must hold one exposure."""
+    rs = fake_realsense()
+    monkeypatch.setitem(sys.modules, "pyrealsense2", rs)
+    report = capture_cameras(1.5)
+    for camera, serial in CAMERAS.items():
+        sensor = rs.sensors[serial]
+        assert sensor.get_option("enable_auto_exposure") == 0
+        assert sensor.get_option("exposure") == RGB_EXPOSURE
+        assert sensor.get_option("gain") == RGB_GAIN
+        assert report["profiles"][camera]["colour_sensor"] == {"auto_exposure": False, "exposure": RGB_EXPOSURE,
+                                                              "gain": RGB_GAIN}
+
+
+def test_a_camera_that_does_not_take_the_exposure_refuses_to_record(monkeypatch):
+    rs = fake_realsense(exposure_steps=(39, 156))  # the requested step does not exist on this sensor
+    monkeypatch.setitem(sys.modules, "pyrealsense2", rs)
+    with pytest.raises(RuntimeError, match="exposure"):
+        capture_cameras(1.5)
+    assert sorted(rs.stopped) == sorted(rs.started)  # no pipeline left streaming
