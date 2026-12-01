@@ -19,8 +19,16 @@ Steps:
 
 Writes OUTPUT/timing.json with every number, a flag per threshold, `camera_minus_report_s` (the mean of the two
 tap delays; positive means the camera's image of an event is stamped later than the report's packet) and
-`passed` (the bench plan's pass rule: both taps estimated, taps agree, drift within limit for every camera, no
-report gap over MAX_MOTION_GAP_MS). Exit code 0 when passed, 1 otherwise.
+`passed` (the bench plan's pass rule: both taps estimated, taps agree, no report gap over MAX_MOTION_GAP_MS).
+Exit code 0 when passed, 1 otherwise.
+
+Camera clock drift (`cameras.<cam>.drift_ppm`, flag `camera_drift_ok`) is informational and not part of `passed`:
+with system_time stamps the camera's "device" time is already a host clock, so the fit compares two host clocks
+and cannot fail for a hardware reason.
+
+To find the tap windows, list the largest joint-speed peaks of the report first (the capture is not read):
+  analyze_timing_take.py <report-dir> --list-speed-peaks [N]
+prints the N (default 6) largest peaks, at least 0.5 s apart, as seconds from the report's first packet.
 
 Usage: C:\IsaacLab3\.venv\Scripts\python.exe scripts\diagnostics\analyze_timing_take.py <report-dir> <take-dir>
          --tap 3.0 5.0 --tap 70.0 72.0 --output <out-dir>
@@ -55,6 +63,8 @@ WRIST = "gripper_cam"
 SYSTEM_TIME = "timestamp_domain.system_time"
 CAMERA_PERIOD_S = 1 / 30
 GREY = np.array([0.299, 0.587, 0.114])
+DEFAULT_PEAKS = 6  # --list-speed-peaks without N
+PEAK_LIST_SEPARATION_S = 0.5  # listed peaks are at least this far apart
 
 
 def report_speed(report: dict) -> tuple[np.ndarray, np.ndarray, int]:
@@ -66,6 +76,22 @@ def report_speed(report: dict) -> tuple[np.ndarray, np.ndarray, int]:
         raise ValueError(f"report has only {t_u.size} distinct arrival times")
     speed = np.linalg.norm(np.gradient(joints, t_u, axis=0), axis=1)
     return t_u, speed, int(t.size - t_u.size)
+
+
+def speed_peaks(report: dict, count: int = DEFAULT_PEAKS, separation_s: float = PEAK_LIST_SEPARATION_S) -> list:
+    """The `count` largest joint-speed samples at least `separation_s` apart, largest first.
+
+    Returns [(seconds from the report's first packet, speed rad/s)], for choosing `--tap` windows.
+    """
+    t_speed, speed, _ = report_speed(report)
+    t0 = float(np.asarray(report["t_host_unix_s"])[0])
+    chosen: list[int] = []
+    for i in np.argsort(speed, kind="stable")[::-1]:
+        if all(abs(t_speed[i] - t_speed[j]) >= separation_s for j in chosen):
+            chosen.append(int(i))
+            if len(chosen) == count:
+                break
+    return [(float(t_speed[i] - t0), float(speed[i])) for i in chosen]
 
 
 def grey(path: Path) -> np.ndarray:
@@ -151,13 +177,13 @@ def analyze(report_dir: Path, capture_dir: Path, windows: list[list[float]]) -> 
         "taps_peak_ratio_ok": estimated and all(tap["peak_ratio_ok"] for tap in taps),
         "taps_peak_correlation_ok": estimated and all(tap["peak_correlation_ok"] for tap in taps),
         "taps_agree": bool(estimated and disagreement <= MAX_TAP_DISAGREEMENT_S),
+        # Informational: system_time camera stamps are a host clock, so drift cannot fail for a hardware reason.
         "camera_drift_ok": all(clock["drift_ok"] for clock in clocks.values()),
         "report_max_gap_ok": bool(report_stats["max_gap_ms"] <= MAX_MOTION_GAP_MS),
         # Informational: every report interval is short enough for joints_at to interpolate across.
         "report_interpolable": bool(report_stats["max_gap_ms"] <= MAX_INTERPOLATION_GAP_S * 1e3),
     }
-    passed = (flags["taps_estimated"] and flags["taps_agree"] and flags["camera_drift_ok"]
-              and flags["report_max_gap_ok"])
+    passed = flags["taps_estimated"] and flags["taps_agree"] and flags["report_max_gap_ok"]
     return {
         "schema": 1,
         "report_dir": str(report_dir),
@@ -175,7 +201,7 @@ def analyze(report_dir: Path, capture_dir: Path, windows: list[list[float]]) -> 
         "tap_disagreement_s": disagreement,
         "camera_minus_report_s": float(np.mean(lags)) if estimated else None,
         "flags": flags,
-        "pass_rule": "taps_estimated and taps_agree and camera_drift_ok and report_max_gap_ok",
+        "pass_rule": "taps_estimated and taps_agree and report_max_gap_ok",
         "passed": bool(passed),
     }
 
@@ -184,11 +210,25 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0], epilog=__doc__.split("\n", 1)[1],
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("report_dir", metavar="REPORT_DIR", type=Path, help="record_controller_report.py output")
-    parser.add_argument("capture_dir", metavar="CAPTURE_DIR", type=Path, help="take directory holding cameras/")
-    parser.add_argument("--tap", nargs=2, type=float, action="append", required=True, metavar=("START", "END"),
+    parser.add_argument("capture_dir", metavar="CAPTURE_DIR", type=Path, nargs="?",
+                        help="take directory holding cameras/ (not needed with --list-speed-peaks)")
+    parser.add_argument("--tap", nargs=2, type=float, action="append", metavar=("START", "END"),
                         help="window around one tap, seconds from the report's first packet (give it twice)")
-    parser.add_argument("--output", type=Path, required=True, help="directory for timing.json")
+    parser.add_argument("--output", type=Path, help="directory for timing.json")
+    parser.add_argument("--list-speed-peaks", type=int, nargs="?", const=DEFAULT_PEAKS, default=None, metavar="N",
+                        help=f"only load the report, print its N (default {DEFAULT_PEAKS}) largest joint-speed peaks "
+                             f"(at least {PEAK_LIST_SEPARATION_S} s apart) in seconds from the first packet, and exit")
     args = parser.parse_args(argv)
+    if args.list_speed_peaks is not None:
+        if args.list_speed_peaks < 1:
+            parser.error("--list-speed-peaks N must be at least 1")
+        peaks = speed_peaks(load_recording(args.report_dir), args.list_speed_peaks)
+        print(f"{len(peaks)} largest joint-speed peaks, seconds from the report's first packet (largest first):")
+        for rank, (t, speed) in enumerate(peaks, start=1):
+            print(f"  #{rank} {t:10.3f} s  {speed:8.4f} rad/s")
+        return 0
+    if args.capture_dir is None or args.output is None or args.tap is None:
+        parser.error("CAPTURE_DIR, --output and two --tap windows are required (unless --list-speed-peaks)")
     if len(args.tap) != 2:
         parser.error(f"give exactly two --tap windows, got {len(args.tap)}")
     result = analyze(args.report_dir, args.capture_dir, args.tap)

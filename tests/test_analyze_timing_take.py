@@ -1,0 +1,94 @@
+"""End-to-end sign of the timing analysis on a synthetic take whose camera sees each tap a known time late."""
+import csv
+import json
+
+import numpy as np
+import pytest
+
+from tests_support_report import packet
+from scripts.diagnostics.analyze_timing_take import analyze, main
+
+T0_UNIX_S = 1_780_000_000.0
+TAPS_S = (3.0, 9.0)
+DELAY_S = 0.060  # the camera's image of each tap is stamped this much later than the report's packets
+CAMERA_PERIOD_S = 1 / 30
+
+
+def joint1(t):
+    """Two smooth ~0.02 rad tap-and-stop steps, one per tap."""
+    return sum(0.01 * (1 + np.tanh((np.asarray(t) - tap) / 0.024)) for tap in TAPS_S)  # logistic, no overflow
+
+
+def write_report(directory, seconds=12.0):
+    """report.bin + report-recv.csv: one 100 Hz packet per read, stamped like the recorder does."""
+    directory.mkdir()
+    t = np.arange(0, seconds, 0.010)
+    stream = b"".join(packet(count=i % 65536, joints=(float(joint1(ti)),) + (0.0,) * 6) for i, ti in enumerate(t))
+    (directory / "report.bin").write_bytes(stream)
+    with open(directory / "report-recv.csv", "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["byte_offset", "nbytes", "host_mono_ns", "host_unix_ns"])
+        for i, ti in enumerate(t):
+            writer.writerow([87 * i, 87, int(round((100 + ti) * 1e9)), int(round((T0_UNIX_S + ti) * 1e9))])
+    return directory
+
+
+def write_cameras(take, delay_s=DELAY_S):
+    """cameras/capture.json + per-camera .npy frames at 30 Hz of a texture that shifts with the delayed joint."""
+    cameras = take / "cameras"
+    x = np.arange(64)
+    frames = {}
+    for camera in ("top_cam", "gripper_cam"):
+        (cameras / camera).mkdir(parents=True)
+        rows = []
+        for k, t in enumerate(np.arange(0.5, 11.5, CAMERA_PERIOD_S)):
+            shift = float(joint1(t - delay_s)) * 500  # pixels
+            line = 127 + 60 * np.sin((x - shift) / 3.1) + 40 * np.sin((x - shift) / 1.7)
+            image = np.clip(np.tile(line[None, :, None], (48, 1, 3)), 0, 255).astype(np.uint8)
+            np.save(cameras / camera / f"{k:06d}.npy", image, allow_pickle=False)
+            rows.append([k, (T0_UNIX_S + t) * 1000, "timestamp_domain.system_time", 50 + t])
+        frames[camera] = rows
+    (cameras / "capture.json").write_text(json.dumps({"schema": 1, "report": {}, "frames": frames}))
+    return take
+
+
+def test_a_camera_that_sees_the_taps_60_ms_late_gives_a_positive_delay(tmp_path):
+    report = write_report(tmp_path / "report")
+    take = write_cameras(tmp_path / "take")
+    result = analyze(report, take, [[2.5, 3.6], [8.5, 9.6]])
+    assert result["camera_minus_report_s"] == pytest.approx(DELAY_S, abs=0.005), result["taps"]
+    assert result["passed"] is True, result["flags"]
+
+
+def test_camera_drift_is_informational_only(tmp_path):
+    report = write_report(tmp_path / "report")
+    take = write_cameras(tmp_path / "take")
+    manifest_path = take / "cameras" / "capture.json"
+    manifest = json.loads(manifest_path.read_text())
+    for rows in manifest["frames"].values():  # host arrival clock running 1000 ppm fast against the device stamps
+        for row in rows:
+            row[3] = 50 + (row[1] / 1000 - T0_UNIX_S) * 1.001
+    manifest_path.write_text(json.dumps(manifest))
+    result = analyze(report, take, [[2.5, 3.6], [8.5, 9.6]])
+    assert result["flags"]["camera_drift_ok"] is False
+    assert result["passed"] is True
+    assert "camera_drift_ok" not in result["pass_rule"]
+
+
+def test_list_speed_peaks_prints_the_taps(tmp_path, capsys):
+    report = write_report(tmp_path / "report")
+    assert main([str(report), "--list-speed-peaks", "2"]) == 0
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.strip().startswith("#")]
+    times = sorted(float(line.split()[1]) for line in lines)
+    assert len(times) == 2
+    np.testing.assert_allclose(times, TAPS_S, atol=0.02)
+
+
+def test_list_speed_peaks_defaults_to_six_peaks_half_a_second_apart(tmp_path, capsys):
+    report = write_report(tmp_path / "report")
+    assert main([str(report), "--list-speed-peaks"]) == 0
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.strip().startswith("#")]
+    times = np.array([float(line.split()[1]) for line in lines])
+    assert len(times) == 6
+    np.testing.assert_allclose(sorted(times[:2]), TAPS_S, atol=0.02)  # the two largest come first
+    assert np.min(np.abs(np.subtract.outer(times, times))[~np.eye(6, dtype=bool)]) >= 0.5
