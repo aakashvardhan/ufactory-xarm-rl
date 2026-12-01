@@ -837,7 +837,7 @@ function Pose($name) {
   Copy-Item "$cal/fit-01/candidate-act_camera_optics.json" assets/calibration/act_camera_optics.json
   & $isaac scripts/diagnostics/render_camera_optics.py outputs/act/camera-optics/real "$cal/optics-check"
   ```
-  Expected: `ACT_CAMERA_OPTICS_OK`; the full suite gives `38 passed`. The monitor's fingertip position comes from the mount, so repeat the Step 1 tape check (`Watch tape-check-after`); expect the same ±8 mm.
+  Expected: `ACT_CAMERA_OPTICS_OK`; the full suite gives `55 passed` (as of the end of Tasks 1–6 and the final-review fixes). The monitor's fingertip position comes from the mount, so repeat the Step 1 tape check (`Watch tape-check-after`); expect the same ±8 mm.
 
   **Base:** if `base_in_plane` reports a shift or yaw clearly beyond its RMS, together with the table offset, report the measured `ROBOT_X/Y/YAW_DEG` and plate height to the user. Ask before editing `xarm_twin/lab.py`; that change moves the whole twin and is outside this plan.
 
