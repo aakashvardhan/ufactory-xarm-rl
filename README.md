@@ -113,7 +113,8 @@ Sim-to-real checks. They read recorded real data and send nothing to the robot o
   - Bench-top depth: rendered minus real median −0.1 mm, p90 6 mm.
   - Renderer vs analytic pinhole depth: 0.5 mm, so the principal point is honoured.
   - Table outline: 0.6% of bench pixels disagree.
-  - Cube A's top: the real depth puts it at **63 mm**, against the modelled 52 mm cube.
+  - Cube A's top: the real depth puts it at **63 mm**, against the modelled 52 mm cube. On 2026-11-30 a ruler
+    measured the cube at 58 ± 2 mm on every side; the model now uses 58 mm, leaving about 5 mm to explain.
   - Arm: posed at the controller's 22:34 joints, the sim arm aligns best with the real 22:36 image when the
     base is shifted **+3.0 cm in x, −2.0 cm in y and −4 degrees in yaw** from the requested (0.701, 0) / 180.
     That pose is now the scene's base pose, and the fit at it returns zero offset (score 0.954).
