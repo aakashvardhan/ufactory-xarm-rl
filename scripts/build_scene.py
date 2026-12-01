@@ -22,7 +22,6 @@ Unmeasured dimensions and the robot's horizontal TCP location remain estimates; 
 Usage: C:\IsaacLab3\.venv\Scripts\python.exe scripts\build_scene.py
 """
 import math
-import json
 import os
 import sys
 
@@ -36,6 +35,11 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade  # noqa: E40
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, ROOT)
 from xarm_twin import cameras as cams  # noqa: E402
+from xarm_twin.lab import (  # noqa: E402
+    ALUMINIUM, BASE_TO_SHORT_EDGE, BENCH_HEIGHT, BENCH_SIZE, BENCH_X0, BENCH_Y0, BOWL_BASE, BOWL_H, BOWL_MASS,
+    BOWL_PLASTIC, BOWL_RIM, BOWL_RIM_RADIUS, BOWL_WALL, CUBE_EDGE, CUBE_MASS, PAPER, PLATE, ROBOT_X, ROBOT_X_REQUESTED,
+    ROBOT_Y, ROBOT_YAW_DEG, ROBOT_Z, SCAN, WOOD,
+)
 from scene_details import PhotoDetails, make_textures  # noqa: E402
 
 OUT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "usd"))
@@ -45,23 +49,11 @@ STOCK_XARM7 = (
 )
 
 # ---- dimensions (m, kg) ---------------------------------------------------------------------------
-BENCH_SIZE = (0.924, 1.831, 0.044)  # measured width/length; thickness estimated
+# Bench, robot mount, cube and bowl dimensions live in xarm_twin/lab.py, shared with the Isaac Lab tasks.
 ACTIVE_ROBOT_IP = "192.168.1.220"
-BASE_TO_SHORT_EDGE = 0.221  # J1 centre to left short edge, confirmed
-BENCH_X0, BENCH_Y0 = -0.12, -BASE_TO_SHORT_EDGE  # long-edge offset estimated
-BENCH_HEIGHT = 0.76  # floor to bench top, estimate
-PLATE = (0.20, 0.20, 0.010)  # estimate
 ARM_B_Y = 1.20  # estimate
-CUBE_EDGE = 0.052  # measured
-CUBE_MASS = 0.050  # estimate
-BOWL_RIM, BOWL_BASE, BOWL_H = 0.150, 0.125, 0.065  # outer widths and height, estimate
-BOWL_WALL, BOWL_RIM_RADIUS = 0.002, 0.020
-BOWL_MASS = 0.045  # estimate
-ROBOT_Z = PLATE[2]
 PHOTO_BASE_X = 0.583  # base position used for the photo's 53/56 cm placement measurements
-ROBOT_X = 0.701  # requested absolute X translation in the tabletop frame
 ROBOT_EDGE_GAP = BENCH_X0 + BENCH_SIZE[0] - ROBOT_X
-ROBOT_YAW_DEG = 180.0  # face inward from the opposite long edge
 WALL_GAP = 1.0  # clear space from each tabletop edge to the inside wall face, estimated
 WALL_HEIGHT, WALL_THICKNESS = 2.6, 0.10  # estimates; room has no roof
 GRIPPER_CLEARANCE = 0.643  # measured lower finger to tabletop in the sideways pose
@@ -87,11 +79,7 @@ BOWL_CORNER_Y = math.sqrt(BASE_TO_BOWL_CORNER**2 - (BOWL_CORNER_X - PHOTO_BASE_X
 OBJECT_Y_SHIFT = 0.0  # absolute positions now fitted to photo orientation and measured distances
 BOWL_START = (BOWL_X, BOWL_CORNER_Y - BOWL_RIM / 2, 0.0)
 CUBE_START = (TOP_EDGE_X + CUBE_TOP_EDGE_GAP + CUBE_EDGE / 2, BOWL_START[1] + 0.384, CUBE_EDGE / 2)
-SCAN_PATH = os.path.join(ROOT, "assets", "calibration", "tabletop_scan.json")
-SCAN = None
-if os.path.isfile(SCAN_PATH):
-    with open(SCAN_PATH, encoding="utf-8") as scan_file:
-        SCAN = json.load(scan_file)
+if SCAN:
     CUBE_START = (*SCAN["object_xy_m"]["cube"], CUBE_EDGE / 2)
     BOWL_START = (*SCAN["object_xy_m"]["bowl"], 0.0)
     CUBE_TOP_EDGE_GAP = CUBE_START[0] - CUBE_EDGE / 2 - TOP_EDGE_X
@@ -206,19 +194,27 @@ def camera_stand(stage, path, visual):
     tube(stage, path + "/Clamp/ScrewPad", (pole_x, STAND_Y, under - 0.004), (pole_x, STAND_Y, under), 0.014, visual)
     tube(stage, path + "/Clamp/ScrewKnob", (pole_x, STAND_Y, under - drop - jaw - 0.045), (pole_x, STAND_Y, under - drop - jaw - 0.03), 0.016, visual)
 
-    # Pole, then the two arms to a point above the camera.
+    # Pole, then the two arms to the ball head on the back of the camera housing.
     base = (pole_x, STAND_Y, top + jaw)
     shoulder = (pole_x, STAND_Y, top + jaw + STAND_POLE)
-    housing_top = oz + cams.BODY_BEHIND + cams.BODY_SIZE[2] / 2
-    ball = (ox, oy, housing_top + 0.009)
-    wrist = (ox, oy, housing_top + 0.025)  # compact ball head in the close-up photographs
+    rotation = Gf.Matrix4d().SetRotate(Gf.Quatd(cams.OVERHEAD_QUAT[0], Gf.Vec3d(*cams.OVERHEAD_QUAT[1:])))
+    back = rotation.TransformDir(Gf.Vec3d(0, 0, 1))  # USD cameras look along -Z
+    lens = Gf.Vec3d(ox, oy, oz)
+    housing_back = lens + back * (cams.BODY_BEHIND + cams.BODY_SIZE[2] / 2)
+    ball = tuple(housing_back + back * 0.009)
+    wrist = tuple(housing_back + back * 0.025)  # compact ball head in the close-up photographs
     gap = [w - s for w, s in zip(wrist, shoulder)]
     reach = math.sqrt(sum(c * c for c in gap))
-    if reach > 2 * STAND_ARM - 0.005:
-        raise ValueError(
-            f"camera stand cannot reach the overhead camera: {reach:.3f} m from the top of the pole, "
-            f"arms give {2 * STAND_ARM:.3f} m. Move OVERHEAD_POS or STAND_Y."
-        )
+    limit = 2 * STAND_ARM - 0.005
+    if reach > limit:
+        # The camera pose is measured (RGB-D registration); the clamp position and link lengths are tape
+        # measurements. They disagree, so the arms stop short and the ball-head stem spans the rest.
+        print(f"WARNING camera stand: measured camera is {reach:.3f} m from the top of the pole but the arms "
+              f"give {limit:.3f} m; ball-head stem lengthened by {reach - limit:.3f} m. Re-measure the clamp "
+              f"position or the stand links.", flush=True)
+        gap = [g * limit / reach for g in gap]
+        reach = limit
+    arm_end = tuple(s + g for s, g in zip(shoulder, gap))
     flat = math.hypot(gap[0], gap[1])
     along = (gap[0] / flat, gap[1] / flat, 0.0)  # horizontal direction from the pole to the camera
     rise = math.sqrt(STAND_ARM**2 - (reach / 2) ** 2)  # how far the elbow sits off the straight line
@@ -228,24 +224,23 @@ def camera_stand(stage, path, visual):
 
     tube(stage, path + "/Pole", base, shoulder, r, visual)
     tube(stage, path + "/Arm1", shoulder, elbow, r, visual)
-    tube(stage, path + "/Arm2", elbow, wrist, r, visual)
-    for name, point in (("Joint1", shoulder), ("Joint2", elbow), ("Joint3", wrist)):
+    tube(stage, path + "/Arm2", elbow, arm_end, r, visual)
+    for name, point in (("Joint1", shoulder), ("Joint2", elbow), ("Joint3", arm_end)):
         ends = [tuple(p + k * c for p, c in zip(point, side)) for k in (-0.03, 0.03, 0.05)]
         tube(stage, f"{path}/{name}", ends[0], ends[1], 0.026, visual)  # toothed joint
         tube(stage, f"{path}/{name}Knob", ends[1], ends[2], 0.012, visual)  # locking knob
     UsdGeom.Xform.Define(stage, path + "/BallHead")
-    tube(stage, path + "/BallHead/Stem", ball, wrist, 0.008, visual)
+    tube(stage, path + "/BallHead/Stem", ball, arm_end, 0.008, visual)
     sphere = UsdGeom.Sphere.Define(stage, path + "/BallHead/Ball")
     sphere.CreateRadiusAttr(0.016)
     sphere.CreateExtentAttr([(-0.016,) * 3, (0.016,) * 3])
     sphere.AddTranslateOp().Set(Gf.Vec3d(*ball))
     UsdShade.MaterialBindingAPI.Apply(sphere.GetPrim()).Bind(visual)
-    tube(stage, path + "/BallHead/Plate", (ox, oy, housing_top), (ox, oy, housing_top + 0.008), 0.02, visual)
+    tube(stage, path + "/BallHead/Plate", tuple(housing_back), tuple(housing_back + back * 0.008), 0.02, visual)
     details = PhotoDetails(stage, box, tube, look)
-    rotation = Gf.Matrix4d().SetRotate(Gf.Quatd(cams.OVERHEAD_QUAT[0], Gf.Vec3d(*cams.OVERHEAD_QUAT[1:])))
-    plug = Gf.Vec3d(ox, oy, oz) + rotation.TransformDir(Gf.Vec3d(cams.BODY_SIZE[0] / 2 + 0.008, 0, cams.BODY_BEHIND))
+    plug = lens + rotation.TransformDir(Gf.Vec3d(cams.BODY_SIZE[0] / 2 + 0.008, 0, cams.BODY_BEHIND))
     details.line(path + "/BoomUSBLead", [plug, plug + Gf.Vec3d(0.015, 0, 0.015),
-                 Gf.Vec3d(*wrist) + Gf.Vec3d(0, 0.015, 0.015),
+                 Gf.Vec3d(*arm_end) + Gf.Vec3d(0, 0.015, 0.015),
                  Gf.Vec3d(*elbow) + Gf.Vec3d(0, 0.015, 0.015),
                  Gf.Vec3d(*shoulder) + Gf.Vec3d(0, 0.015, 0)], 0.0022, visual)
     bend = math.degrees(2 * math.acos(min(1.0, reach / (2 * STAND_ARM))))
@@ -253,11 +248,13 @@ def camera_stand(stage, path, visual):
           f"{2 * STAND_ARM:.3f} m, elbow bent {bend:.0f} deg, elbow at {tuple(round(c, 3) for c in elbow)}")
 
 
-def depth_camera(stage, path, pos, quat, body_look):
+def depth_camera(stage, path, pos, quat, body_look, lens):
     """A Camera prim at `path`/camera and the D435 housing behind it, both at the given pose.
 
     The pose sits on the Camera prim itself as translate, orient, scale: Isaac Lab refuses a camera prim
-    without exactly those three ops.
+    without exactly those three ops. `lens` (cams.Lens) sets the projection: apertures matching fx/fy, plus
+    the OpenCV pinhole intrinsics the RTX renderer honours, which carry the real off-centre principal point
+    (plain USD aperture offsets are ignored by the renderer).
     """
     UsdGeom.Xform.Define(stage, path)
     double = UsdGeom.XformOp.PrecisionDouble
@@ -267,9 +264,21 @@ def depth_camera(stage, path, pos, quat, body_look):
     cam.AddOrientOp(double).Set(orientation)
     cam.AddScaleOp(double).Set(Gf.Vec3d(1.0, 1.0, 1.0))
     cam.CreateFocalLengthAttr(cams.FOCAL_LENGTH)
-    cam.CreateHorizontalApertureAttr(cams.HORIZONTAL_APERTURE)
-    cam.CreateVerticalApertureAttr(cams.VERTICAL_APERTURE)
+    h_aperture, v_aperture = lens.apertures()
+    cam.CreateHorizontalApertureAttr(h_aperture)
+    cam.CreateVerticalApertureAttr(v_aperture)
     cam.CreateClippingRangeAttr(Gf.Vec2f(*cams.CLIPPING_RANGE))
+    # Same attributes Isaac Lab's OpenCvPinholeDistortionCfg authors; zero distortion, as the camera reports.
+    prim = cam.GetPrim()
+    prim.AddAppliedSchema("OmniLensDistortionOpenCvPinholeAPI")
+    prefix = "omni:lensdistortion:opencvPinhole"
+    prim.CreateAttribute("omni:lensdistortion:model", Sdf.ValueTypeNames.Token).Set("opencvPinhole")
+    prim.CreateAttribute(prefix + ":imageSize", Sdf.ValueTypeNames.Int2).Set(Gf.Vec2i(cams.WIDTH, cams.HEIGHT))
+    for name, value in zip(("fx", "fy", "cx", "cy"), lens.intrinsics()):
+        prim.CreateAttribute(f"{prefix}:{name}", Sdf.ValueTypeNames.Float).Set(float(value))
+    for name in ("k1", "k2", "k3", "k4", "k5", "k6", "p1", "p2", "s1", "s2", "s3", "s4"):
+        prim.CreateAttribute(f"{prefix}:{name}", Sdf.ValueTypeNames.Float).Set(0.0)
+    prim.SetCustomDataByKey("serial", lens.serial)
     housing = UsdGeom.Xform.Define(stage, path + "/housing")
     housing.AddTranslateOp(double).Set(Gf.Vec3d(*pos))
     housing.AddOrientOp(double).Set(orientation)
@@ -286,8 +295,8 @@ def build_bench():
     plate = look(s, "/World/Looks/Plate", (0.75, 0.76, 0.78), 0.4, metallic=0.2)
     wall = look(s, "/World/Looks/Wall", (0.92, 0.92, 0.91), 0.9)
     floor = look(s, "/World/Looks/Floor", (0.62, 0.63, 0.65), 0.8)
-    wood = physics_material(s, "/World/PhysicsMaterials/Wood", 0.50, 0.40, 0.05)
-    alu = physics_material(s, "/World/PhysicsMaterials/Aluminium", 0.40, 0.35, 0.05)
+    wood = physics_material(s, "/World/PhysicsMaterials/Wood", *WOOD)
+    alu = physics_material(s, "/World/PhysicsMaterials/Aluminium", *ALUMINIUM)
 
     sx, sy, sz = BENCH_SIZE
     cx, cy = BENCH_X0 + sx / 2, BENCH_Y0 + sy / 2
@@ -302,7 +311,7 @@ def build_bench():
         box(s, f"/World/Bench/Frame/Leg_{i}", (0.06, 0.06, leg_h), (x, y, -sz - leg_h / 2), steel)
     for i, x in enumerate(xs):
         box(s, f"/World/Bench/Frame/Rail_{i}", (0.04, sy - 2 * inset, 0.08), (x, cy, -sz - 0.06), steel)
-    box(s, "/World/MountA", PLATE, (ROBOT_X, 0.0, PLATE[2] / 2), plate, alu, collide=True)
+    box(s, "/World/MountA", PLATE, (ROBOT_X, ROBOT_Y, PLATE[2] / 2), plate, alu, collide=True)
     UsdGeom.Xform.Define(s, "/World/Backdrop")
     # Four walls, with a full metre of clear floor on every side of the tabletop.
     room_x, room_y = sx + 2 * WALL_GAP, sy + 2 * WALL_GAP
@@ -322,7 +331,7 @@ def build_bench():
     black = look(s, "/World/Looks/Stand", (0.05, 0.05, 0.05), 0.5)
     silver = look(s, "/World/Looks/CameraBody", (0.72, 0.73, 0.75), 0.4, metallic=0.2)
     camera_stand(s, "/World/CameraStand", black)
-    depth_camera(s, "/World/OverheadCam", cams.OVERHEAD_POS, cams.OVERHEAD_QUAT, silver)
+    depth_camera(s, "/World/OverheadCam", cams.OVERHEAD_POS, cams.OVERHEAD_QUAT, silver, cams.OVERHEAD_LENS)
     details = PhotoDetails(s, box, tube, look)
     details.bench(BENCH_X0, BENCH_Y0, BENCH_SIZE, BENCH_HEIGHT, ROBOT_X, (STAND_POLE_X, STAND_Y))
     details.equipment(ROBOT_X, (STAND_POLE_X, STAND_Y), BENCH_HEIGHT, BENCH_X0, BENCH_Y0, BENCH_SIZE)
@@ -375,7 +384,7 @@ def build_lights():
 def build_cube():
     s = new_stage("paper_cube.usd", "/Cube")
     paper = look(s, "/Cube/Looks/Paper", (0.93, 0.93, 0.91), 0.9)
-    phys = physics_material(s, "/Cube/PhysicsMaterial", 0.60, 0.50, 0.05)
+    phys = physics_material(s, "/Cube/PhysicsMaterial", *PAPER)
     rigid_body(s.GetDefaultPrim(), CUBE_MASS)
     box(s, "/Cube/geom", (CUBE_EDGE,) * 3, (0.0, 0.0, 0.0), paper, phys, collide=True)
     PhotoDetails(s, box, tube, look).cube(CUBE_EDGE)
@@ -398,7 +407,7 @@ def build_bowl():
     s = new_stage("food_bowl.usd", "/Bowl")
     # Base USD Preview material; PhotoDetails adds the clear polymer MDL and preview fallback below.
     frosted = look(s, "/Bowl/Looks/Frosted", (0.86, 0.89, 0.91), 0.5, ior=1.49)
-    phys = physics_material(s, "/Bowl/PhysicsMaterial", 0.35, 0.30, 0.10)
+    phys = physics_material(s, "/Bowl/PhysicsMaterial", *BOWL_PLASTIC)
     rigid_body(s.GetDefaultPrim(), BOWL_MASS)
 
     # Visual shell: tapered walls, rounded corners. Origin at the centre of the underside.
@@ -531,14 +540,14 @@ def build_assembly():
     object_label(s, "/Scene/Cube", "A", 0.028, 0.034, CUBE_EDGE / 2 + 0.0001)
     object_label(s, "/Scene/Bowl", "B", 0.075, 0.080, BOWL_WALL * 2 + 0.0001)
     holder = UsdGeom.Xform.Define(s, "/Scene/RobotA")
-    holder.AddTranslateOp().Set(Gf.Vec3d(ROBOT_X, 0.0, ROBOT_Z))
+    holder.AddTranslateOp().Set(Gf.Vec3d(ROBOT_X, ROBOT_Y, ROBOT_Z))
     holder.AddRotateZOp().Set(ROBOT_YAW_DEG)
     s.DefinePrim("/Scene/RobotA/xarm7").GetReferences().AddReference("./xarm7_gripper.usd")
     link = s.GetPrimAtPath("/Scene/RobotA/xarm7/" + cams.WRIST_PARENT)
     if not link or link.IsInstanceProxy():
         raise RuntimeError(f"gripper link {cams.WRIST_PARENT} not found in the robot asset")
     silver = look(s, "/Scene/Looks/CameraBody", (0.72, 0.73, 0.75), 0.4, metallic=0.2)
-    depth_camera(s, str(link.GetPath()) + "/wrist_cam", cams.WRIST_POS, cams.WRIST_QUAT, silver)
+    depth_camera(s, str(link.GetPath()) + "/wrist_cam", cams.WRIST_POS, cams.WRIST_QUAT, silver, cams.WRIST_LENS)
     measurement_pose(s, "/Scene/RobotA/xarm7")
     PhotoDetails(s, box, tube, look).robot("/Scene/RobotA/xarm7", BENCH_HEIGHT)
     # Preserve the supplied measurement independently of the robot-pose assumption. Guide purpose
@@ -555,15 +564,20 @@ def build_assembly():
         "table_width_m": BENCH_SIZE[0], "table_length_m": BENCH_SIZE[1],
         "base_to_short_edge_m": BASE_TO_SHORT_EDGE,
         "robot_x_translation_m": ROBOT_X,
+        "robot_y_translation_m": ROBOT_Y,
+        "robot_requested_x_m": ROBOT_X_REQUESTED,
+        "robot_pose_source": "overhead-image fit (scripts/diagnostics/compare_overhead.py), not surveyed",
         "photo_reference_base_x_m": PHOTO_BASE_X,
         "photo_reference_base_to_bowl_corner_m": BASE_TO_BOWL_CORNER,
         "photo_reference_base_to_camera_clamp_m": BASE_TO_CAMERA_MOUNT,
         "robot_yaw_deg": ROBOT_YAW_DEG,
         "objects_y_translation_m": OBJECT_Y_SHIFT,
         "base_to_opposite_long_edge_m": ROBOT_EDGE_GAP,
-        "current_base_to_camera_clamp_m": math.hypot(STAND_POLE_X - ROBOT_X, STAND_Y),
-        "camera_pole_yaw_left_deg": cams.STAND_YAW_LEFT_DEG,
-        "current_base_to_bowl_bottom_right_corner_m": math.hypot(BOWL_CORNER_X - ROBOT_X, BOWL_CORNER_Y),
+        "current_base_to_camera_clamp_m": math.hypot(STAND_POLE_X - ROBOT_X, STAND_Y - ROBOT_Y),
+        "overhead_camera_serial": cams.OVERHEAD_LENS.serial,
+        "overhead_camera_pose_source": "assets/calibration/tabletop_scan.json camera_to_table_transform",
+        "wrist_camera_serial": cams.WRIST_LENS.serial,
+        "current_base_to_bowl_bottom_right_corner_m": math.hypot(BOWL_CORNER_X - ROBOT_X, BOWL_CORNER_Y - ROBOT_Y),
         "bowl_top_edge_gap_m": BOWL_TOP_EDGE_GAP,
         "cube_top_edge_gap_m": CUBE_TOP_EDGE_GAP,
         "measured_gripper_clearance_m": GRIPPER_CLEARANCE,
@@ -572,16 +586,18 @@ def build_assembly():
         "photo_sources": "IMG_2472, IMG_2473, IMG_2474, IMG_2475, IMG_2476, IMG_2477, IMG_2478",
         "assumptions": "Photo orientation: robot and pole share the +X long edge; A/B top-edge gaps "
                        "are measured from the opposite -X edge, and B is left of A (+Y right). "
-                       "J1 uses the requested X=0.701 m position, 10.3 cm inside the mounting edge. "
-                       "Camera retains its photo layout measured from the former X=0.583 m base. "
+                       f"J1 is at ({ROBOT_X:.3f}, {ROBOT_Y:.3f}) m, yaw {ROBOT_YAW_DEG:.0f} deg, fitted to the real overhead image of the arm "
+                       f"(requested X={ROBOT_X_REQUESTED} m, yaw 180); {ROBOT_EDGE_GAP * 100:.1f} cm inside the mounting edge. "
+                       "The overhead camera pose and intrinsics are the RGB-D registration in tabletop_scan.json; the camera "
+                       "stand is scenery fitted to it. The wrist camera pose is an estimate; its intrinsics are factory values. "
                        + ("A/B XY positions use the physical overhead RGB-D table-edge registration in "
                           "assets/calibration/tabletop_scan.json; transparent bowl placement is approximate. "
                           if SCAN else "A/B retain their photo layout. ") +
                        "Base distances use centres; bowl corner uses its outer rim rectangle. "
                        "Pose is fitted from the recorded .220 joint seed and measured finger height, not a live robot command. "
-                       "Camera aim, 42 cm boom projection, bowl size, A/B separation, tower/props, wood/paper appearance "
+                       "Bowl size, A/B separation, tower/props, wood/paper appearance "
                        "and room details are photo estimates. Table height/thickness and room size are estimates. "
-                       "Optical height, stand link lengths and 64.3 cm clearance are measured constraints. "
+                       "Stand link lengths and 64.3 cm clearance are measured constraints. "
                        "The 53/56 cm distances describe the photo-reference base, before its requested translation.",
     })
     s.GetRootLayer().Save()

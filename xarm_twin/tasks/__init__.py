@@ -1,1 +1,1 @@
-from . import lift  # noqa: F401
+from . import lab, lift  # noqa: F401
