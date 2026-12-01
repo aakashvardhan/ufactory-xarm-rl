@@ -1,0 +1,105 @@
+"""Parser for the xArm controller's real-time report (TCP port 30003, ~100 Hz). Pure Python + numpy.
+
+Layout (UFACTORY xArm-Python-SDK `__handle_report_real`), 87 bytes per packet:
+  0-3    length, u32 big-endian (== 87)
+  4      state (low 4 bits) | mode (high 4 bits)
+  5-6    command count, u16 big-endian
+  7-34   7 joint angles, rad, float32 little-endian
+  35-58  TCP x, y, z (mm), roll, pitch, yaw (rad), float32 little-endian
+  59-86  7 joint torques, float32 little-endian
+The report carries no gripper value, no timestamp and no packet counter, so timing comes from the host
+receive times of the socket reads (`report-recv.csv`).
+"""
+import csv
+import struct
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+REALTIME_PORT = 30003
+PACKET_BYTES = 87
+NOMINAL_PERIOD_S = 0.010
+
+
+@dataclass(frozen=True)
+class ReportSample:
+    state: int
+    mode: int
+    command_count: int
+    joints_rad: tuple[float, ...]
+    tcp: tuple[float, ...]
+    torques: tuple[float, ...]
+
+
+def _check_length(field: int) -> None:
+    if field != PACKET_BYTES:
+        raise ValueError(f"unexpected packet length field {field}, expected {PACKET_BYTES}")
+
+
+def parse_packet(packet: bytes) -> ReportSample:
+    if len(packet) != PACKET_BYTES:
+        raise ValueError(f"packet length {len(packet)} bytes, expected {PACKET_BYTES}")
+    (field,) = struct.unpack_from(">I", packet, 0)
+    _check_length(field)
+    flags = packet[4]
+    (count,) = struct.unpack_from(">H", packet, 5)
+    return ReportSample(
+        state=flags & 0x0F,
+        mode=flags >> 4,
+        command_count=count,
+        joints_rad=struct.unpack_from("<7f", packet, 7),
+        tcp=struct.unpack_from("<6f", packet, 35),
+        torques=struct.unpack_from("<7f", packet, 59),
+    )
+
+
+def split_stream(data: bytes) -> tuple[list[tuple[int, bytes]], bytes]:
+    """Split a byte stream into (offset, packet) pairs for every complete packet, plus the unconsumed tail.
+
+    Packets are cut on the length field. A length field other than PACKET_BYTES raises ValueError; there is
+    no attempt to resynchronise.
+    """
+    packets: list[tuple[int, bytes]] = []
+    offset = 0
+    while len(data) - offset >= 4:
+        (field,) = struct.unpack_from(">I", data, offset)
+        _check_length(field)
+        if len(data) - offset < PACKET_BYTES:
+            break
+        packets.append((offset, data[offset:offset + PACKET_BYTES]))
+        offset += PACKET_BYTES
+    return packets, data[offset:]
+
+
+def load_recording(directory: Path) -> dict[str, np.ndarray]:
+    """Load `report.bin` and `report-recv.csv` written by the recorder.
+
+    report-recv.csv has the header `byte_offset,nbytes,host_mono_ns,host_unix_ns`, one row per socket read
+    (byte_offset is the offset of that read's first byte in report.bin). Each packet is stamped with the host
+    times of the read that delivered its last byte.
+    """
+    directory = Path(directory)
+    data = (directory / "report.bin").read_bytes()
+    with open(directory / "report-recv.csv", newline="") as f:
+        rows = list(csv.DictReader(f))
+    ends = np.array([int(r["byte_offset"]) + int(r["nbytes"]) for r in rows], dtype=np.int64)
+    mono_ns = np.array([int(r["host_mono_ns"]) for r in rows], dtype=np.int64)
+    unix_ns = np.array([int(r["host_unix_ns"]) for r in rows], dtype=np.int64)
+
+    packets, _tail = split_stream(data)
+    samples = [parse_packet(p) for _, p in packets]
+    last_byte = np.array([off + PACKET_BYTES for off, _ in packets], dtype=np.int64)
+    # First read whose end offset covers the packet's last byte delivered that byte.
+    read_idx = np.searchsorted(ends, last_byte, side="left")
+    n = len(samples)
+    return {
+        "t_host_unix_s": unix_ns[read_idx] / 1e9 if n else np.zeros(0),
+        "t_host_mono_s": mono_ns[read_idx] / 1e9 if n else np.zeros(0),
+        "joints_rad": np.array([s.joints_rad for s in samples], dtype=np.float64).reshape(n, 7),
+        "tcp": np.array([s.tcp for s in samples], dtype=np.float64).reshape(n, 6),
+        "torques": np.array([s.torques for s in samples], dtype=np.float64).reshape(n, 7),
+        "state": np.array([s.state for s in samples], dtype=np.int64),
+        "mode": np.array([s.mode for s in samples], dtype=np.int64),
+        "command_count": np.array([s.command_count for s in samples], dtype=np.int64),
+    }
