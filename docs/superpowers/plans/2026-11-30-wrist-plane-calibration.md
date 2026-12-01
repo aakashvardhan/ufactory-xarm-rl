@@ -310,12 +310,12 @@ git commit -m "feat: stationary wrist RGB-D capture and table-plane observation"
 **Interfaces:**
 - Consumes: `bench_from_base_lab`, `pose_vector`, `pose_matrix`, `levenberg_marquardt` (Task 1).
 - Produces:
-  - `MIN_VIEWS = 6`; `MIN_TILT_SPREAD_DEG = 8.0`; `ANGLE_WEIGHT_M = 0.25` (an angular residual in radians is multiplied by this so it weighs like metres; 1° ≈ 4.4 mm).
+  - `MIN_VIEWS = 6`; `MIN_TILT_SPREAD_DEG = 8.0`; `ANGLE_WEIGHT_M = 0.6` (an angular residual in radians is multiplied by this so it weighs like metres; it is the ratio of the modelled noise levels, 0.5 mm distance / 0.05° normal ≈ 0.57 m).
   - `@dataclass PlaneView(name: str, base_from_gripper: (4,4), normal_camera: np.ndarray | None, distance_m: float | None, studio_sample: dict = field(default_factory=dict))`. `None` means the plane was unavailable; only held-out views may have it.
   - `table_plane_lab() -> (normal (3,), offset float)`: bench z = 0 expressed in the base frame of `bench_from_base_lab()`. It is `((0, 0, 1), 0.010)` today.
   - `predict_plane(base_from_gripper, gripper_from_camera, plane) -> (normal_camera, distance_m)`. With `C = base_from_gripper @ gripper_from_camera`: `normal_camera = C_R.T @ n` and `distance = n · C_t + o`.
   - `tilt_spread_deg(views) -> float`. Let `a_i = R_iᵀ n_lab`, the table normal in each gripper frame. Centre the `a_i`, then take the second singular value divided by `sqrt(N)`, in degrees. It is near zero when the gripper only rolls about the table normal or only translates.
-  - `@dataclass PlaneFit(gripper_from_camera: (4,4), plane: tuple[(3,), float], residuals: dict[str, {"angle_deg", "distance_mm"}], tilt_spread_deg: float)`.
+  - `@dataclass PlaneFit(gripper_from_camera: (4,4), plane: tuple[(3,), float], residuals: dict[str, {"angle_deg", "distance_mm"}], tilt_spread_deg: float, lean_spread_deg: float, translation_sigma_mm: float, offset_sigma_mm: float)`. Added after the final review: `lean_spread_deg` is the third singular value of the same centred `a_i`; below `MIN_LEAN_SPREAD_DEG = 3.0` the solve refuses with "lean diversity". The two sigmas are 1σ from `inv(JᵀJ)·rms²` at the solution (reported, not a gate).
   - `solve_plane_hand_eye(views) -> PlaneFit`. It raises `ValueError` containing "at least 6" below `MIN_VIEWS` views with a plane, and "tilt diversity" below `MIN_TILT_SPREAD_DEG`.
     1. **Rotation:** Kabsch/SVD for `R_X` minimising Σ‖R_X n_c,i − a_i‖² (camera-frame normals onto gripper-frame normals).
     2. **Translation and offset:** linear least squares on `(n_labᵀ R_i) t + o = d_i − n_lab · p_i` for `t_X` and `o`.
@@ -330,14 +330,14 @@ from xarm_twin.wrist_calibration import bench_from_base_lab
 
 def synthetic_plane_views(truth, plane=None, bench_from_base=None, count=12, tilt=True,
                           normal_noise_deg=0.0, distance_noise_mm=0.0, seed=0):
-    """Wrist views around the board-free cube area; tilted 15/30 deg toward 12 azimuths, or rolled only."""
+    """Wrist views around the cube area; tilted 15/45 deg toward 12 azimuths, or rolled only."""
     plane = table_plane_lab() if plane is None else plane
     bench_from_base = bench_from_base_lab() if bench_from_base is None else bench_from_base
     rng = np.random.default_rng(seed)
     views = []
     for index in range(count):
         azimuth = np.radians(30 * index)
-        lean = np.radians(15 + 15 * (index % 2)) if tilt else 0.0
+        lean = np.radians(15 + 30 * (index % 2)) if tilt else 0.0
         eye = np.array([0.43 + 0.08 * np.cos(azimuth), 0.15 + 0.08 * np.sin(azimuth), 0.30 + 0.01 * index])
         forward = np.array([np.sin(lean) * np.cos(azimuth), np.sin(lean) * np.sin(azimuth), -np.cos(lean)])
         camera = look_at(eye, eye + forward)
@@ -371,12 +371,17 @@ def test_lab_table_plane_sits_one_plate_below_the_base():
 def test_plane_solve_recovers_mount_and_table_from_tilted_views():
     truth = perturb(EXISTING, mm=8, deg=3)
     plane = (rotation((1, 0, 0), 0.4) @ np.array([0.0, 0.0, 1.0]), 0.012)
+    # Noise-free: the solver must land on the truth.
+    exact = solve_plane_hand_eye(synthetic_plane_views(truth, plane))
+    millimetres, degrees = pose_delta(exact.gripper_from_camera, truth)
+    assert millimetres < 1e-6 and degrees < 1e-6 and exact.plane[1] == pytest.approx(0.012, abs=1e-9)
+    # With D435i-like noise: about 3x the 1-sigma error of this geometry (1.26 mm, 0.075 deg, 0.076 deg, 1.03 mm).
     views = synthetic_plane_views(truth, plane, normal_noise_deg=0.05, distance_noise_mm=0.5)
     fit = solve_plane_hand_eye(views)
     millimetres, degrees = pose_delta(fit.gripper_from_camera, truth)
-    assert millimetres < 1.5 and degrees < 0.15
-    assert np.degrees(np.arccos(np.clip(fit.plane[0] @ plane[0], -1, 1))) < 0.1
-    assert fit.plane[1] == pytest.approx(0.012, abs=1e-3)
+    assert millimetres < 4.0 and degrees < 0.25
+    assert np.degrees(np.arccos(np.clip(fit.plane[0] @ plane[0], -1, 1))) < 0.25
+    assert fit.plane[1] == pytest.approx(0.012, abs=3.5e-3)
     assert fit.tilt_spread_deg > 8.0 and set(fit.residuals) == {view.name for view in views}
 
 
@@ -653,7 +658,7 @@ git commit -m "feat: score the table-plane wrist mount on held-out poses and wri
 - Consumes: `fit_plane(points) -> (normal, offset)` (normal toward the camera, offset > 0; raises `ValueError` without a dominant plane); `ACT_CAMERA_OPTICS["gripper_cam"]` (`color_to_gripper_opencv`, `depth_to_rgb`, `usb_to_act_rotation_deg`).
 - Produces:
   - `MIN_DEPTH_M = 0.08`; `MAX_DEPTH_M = 1.0`; `STRIDE = 4` (pixel subsampling).
-  - `@dataclass(frozen=True) ClearanceConfig(fingertip_in_gripper_m: tuple[float, float, float], warn_mm: float, stop_mm: float, min_valid_fraction: float)`.
+  - `@dataclass(frozen=True) ClearanceConfig(fingertip_in_gripper_m: tuple[tuple[float, float, float], ...], warn_mm: float, stop_mm: float, min_valid_fraction: float)`. Changed after the final review: the JSON field may be one 3-vector or a list of them; `assess` reports the minimum clearance over all points.
   - `load_clearance_config(path) -> ClearanceConfig`. It raises `ValueError` naming a missing field, and one containing "stop_mm" unless `0 < stop_mm < warn_mm`.
   - `fingertip_in_camera(gripper_from_camera, fingertip_in_gripper) -> (3,)`: the fingertip in the ACT camera frame, `inv(X)` applied to the point.
   - `depth_to_act_points(depth_m (H,W), intrinsics (fx, fy, ppx, ppy), depth_to_color (R (3,3), t (3,)), rotation_deg) -> (N,3)`. It keeps every `STRIDE`-th pixel with depth in `[MIN_DEPTH_M, MAX_DEPTH_M]`, moves the points into the colour frame, and flips x and y once when `rotation_deg == 180`. This matches `fit_camera_mounts.Capture`.
@@ -780,6 +785,7 @@ $env:PYTHONPATH = (Resolve-Path logs/camera_sdk).Path
 $isaac = 'C:/IsaacLab3/.venv/Scripts/python.exe'
 $act = '.venv/Scripts/python.exe'
 $cal = 'outputs/act/real-reference/plane'
+New-Item -ItemType Directory -Force "$cal/clearance" | Out-Null
 function Watch($log) {
     # Runs while the operator positions the arm; Enter releases the wrist camera for the capture.
     & $act scripts/diagnostics/monitor_clearance.py --until-enter --log "$cal/clearance/$log.jsonl"
@@ -799,6 +805,8 @@ function Pose($name) {
   - If `camera` is right but `clearance` is off, change `fingertip_in_gripper_m[2]` in `wrist_clearance.json` by the difference, rerun, and record the old and new value in its `tape_check`.
   - If `camera` is off, stop: the depth stream or the mount is wrong.
 
+  The reading covers only the gripper points listed in `fingertip_in_gripper_m`: today one TCP point, valid with the tool near vertical. With the fingers open and the tool leaning, a pad corner sits lower than that point. Once the jaw axis is verified, add both pad tips at the open width to the list; the monitor then reports the lowest of them.
+
   Then lower the gripper slowly toward the bare table. WARN must sound before the pads are 30 mm up and STOP before 15 mm, checked against the tape. The reading must never show OK on a blank or blocked view. Cover the lens briefly: expect STOP.
 
 - [ ] **Step 2: One pose first.** Take a parked-height pose with the wrist tilted about 20°. Run `Pose view-01`. Expected: `$cal/view-01/rgbd/250122074608_rgbd.npz` exists, and the following prints a distance near the expected camera height and a sub-millimetre `check_rms_mm`:
@@ -807,7 +815,7 @@ function Pose($name) {
   ```
   Fix any capture problem before continuing.
 
-- [ ] **Step 3: Ten training poses (`view-01..10`).** Tilt the wrist 15–30° toward different directions around the circle (forward, back, left, right and the diagonals), at camera heights of 0.25–0.45 m. Rolling joint 7 alone adds nothing. Run `Pose view-NN` for each.
+- [ ] **Step 3: Ten training poses (`view-01..10`).** Tilt the wrist toward different directions around the circle (forward, back, left, right and the diagonals), alternating small (about 15°) and large (about 45°) leans, at camera heights of 0.25–0.45 m. The large leans are what separate the mount's height from the table's height: with leans of 30° or less those two are about 94% correlated and the mount translation is only good to about 3 mm. If every pose leans by about the same angle, the fit refuses with "lean diversity"; mix the angles. Rolling joint 7 alone adds nothing. Run `Pose view-NN` for each.
 
 - [ ] **Step 4: Two held-out poses.** Run `Pose held-parked` and `Pose held-pregrasp`; the latter is the full pre-grasp, the closest the fingertips come to the table in this session, so the operator watches the monitor while lowering into it. The pre-grasp may be closer than the depth range. If so its plane is reported "unavailable" and it is scored by landmarks only.
 
@@ -817,7 +825,7 @@ function Pose($name) {
   & $act scripts/diagnostics/fit_wrist_plane.py --train @train --heldout "$cal/held-parked" "$cal/held-pregrasp" --output "$cal/fit-01"
   ```
   Read the report in this order:
-  1. `tilt_spread_deg` should be well above 8°, and the training residuals should be about 0.1° and 1 mm. A single outlier pose usually means the cube or gripper took over the plane fit; retake that pose.
+  1. `tilt_spread_deg` should be well above 8° and `lean_spread_deg` above 3°. `translation_sigma_mm` and `offset_sigma_mm` (1σ from the fit's covariance) should be a few millimetres at most; larger values mean the poses did not pin the mount, so add more varied leans before trusting the result. The training residuals should be about 0.1° and 1 mm. A single outlier pose usually means the cube or gripper took over the plane fit; retake that pose.
   2. `table_tilt_deg` and `table_offset_minus_lab_mm` show whether the base is level and at the modelled height.
   3. The held-out plane: fitted against existing.
   4. The held-out pixels: `fitted_lab_base` against `existing`, then `fitted_measured_base`. If the measured base removes most of the remaining vertical shift, the twin's base pose is part of the 75–95 px error.
