@@ -16,14 +16,37 @@ from xarm_twin.act_data import CAMERAS, FPS, IMAGE_SHAPE, check_image, image_pat
 # loops only queue frames, so a disk stall up to that long costs no camera frames. A longer one blocks the loops, and
 # the frame check then reports the frames the cameras dropped.
 WRITE_QUEUE_FRAMES = 2 * 10 * FPS
+# Colour sensor exposure (units of 100 us) and gain, both cameras. The D435i takes only 39, 78, 156 or 312; 78
+# (7.8 ms) at gain 64 came closest to the auto-exposure brightness at the bench (mean grey 136 / 123 against 117 / 111
+# for overhead / wrist, no saturation; 2026-12-01). Auto-exposure moves between steps as the scene changes, and with
+# it the moment each image is taken; timing take 6's two taps differed by 16.7 ms.
+RGB_EXPOSURE = 78
+RGB_GAIN = 64
 
 
 def _start_rgb(rs, context, camera):
+    """Start a camera's RGB stream on the fixed exposure. Returns the pipeline, its profile and the colour sensor's
+    settings as read back; raises, with the pipeline stopped, if the sensor did not take them."""
     height, width, _ = IMAGE_SHAPE
     pipe, config = rs.pipeline(context), rs.config()
     config.enable_device(CAMERAS[camera])
     config.enable_stream(rs.stream.color, width, height, rs.format.rgb8, FPS)
-    return pipe, pipe.start(config)
+    profile = pipe.start(config)
+    try:
+        sensor = profile.get_device().first_color_sensor()
+        sensor.set_option(rs.option.enable_auto_exposure, 0)
+        sensor.set_option(rs.option.exposure, RGB_EXPOSURE)
+        sensor.set_option(rs.option.gain, RGB_GAIN)
+        settings = {"auto_exposure": bool(sensor.get_option(rs.option.enable_auto_exposure)),
+                    "exposure": int(sensor.get_option(rs.option.exposure)),
+                    "gain": int(sensor.get_option(rs.option.gain))}
+        if settings != {"auto_exposure": False, "exposure": RGB_EXPOSURE, "gain": RGB_GAIN}:
+            raise RuntimeError(f"{camera} colour sensor did not take exposure {RGB_EXPOSURE} and gain {RGB_GAIN} "
+                               f"with auto-exposure off; it reads back {settings}.")
+    except BaseException:
+        pipe.stop()
+        raise
+    return pipe, profile, settings
 
 
 def preview_wrist_camera():
@@ -33,7 +56,7 @@ def preview_wrist_camera():
 
     camera = "gripper_cam"
     title = "Live wrist camera - rotated 180 degrees (Esc to close)"
-    pipe, _ = _start_rgb(rs, rs.context(), camera)
+    pipe, _, _ = _start_rgb(rs, rs.context(), camera)
     try:
         frame = pipe.wait_for_frames(5000).get_color_frame()
         if not frame:
@@ -131,10 +154,11 @@ def capture_cameras(seconds, destination=None, *, operator_start=False, operator
     pipes, profiles = {}, {}
     try:
         for camera in ("gripper_cam", "top_cam"):
-            pipe, profile = _start_rgb(rs, context, camera)
+            pipe, profile, colour_sensor = _start_rgb(rs, context, camera)
             pipes[camera] = pipe
             lens = profile.get_stream(rs.stream.color).as_video_stream_profile().get_intrinsics()
-            profiles[camera] = {"serial": CAMERAS[camera], "intrinsics": [lens.fx, lens.fy, lens.ppx, lens.ppy]}
+            profiles[camera] = {"serial": CAMERAS[camera], "intrinsics": [lens.fx, lens.fy, lens.ppx, lens.ppy],
+                                "colour_sensor": colour_sensor}
         if operator_start:
             input("Both USB cameras are ready. Press Enter when the Studio operator is ready to record. ")
             if operator_stop:
