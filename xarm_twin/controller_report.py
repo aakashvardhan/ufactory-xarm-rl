@@ -1,7 +1,8 @@
 """Parser for the xArm controller's real-time report (TCP port 30003, ~100 Hz). Pure Python + numpy.
 
 Layout (UFACTORY xArm-Python-SDK `__handle_report_real`), 87 bytes per packet:
-  0-3    length, u32 big-endian (== 87)
+  0-3    length, u32 big-endian (87 in the SDK; a larger, constant value is accepted and only the first 87 bytes
+         are parsed, since the firmware on the bench is unverified)
   4      state (low 4 bits) | mode (high 4 bits)
   5-6    command count, u16 big-endian
   7-34   7 joint angles, rad, float32 little-endian
@@ -33,15 +34,18 @@ class ReportSample:
 
 
 def _check_length(field: int) -> None:
-    if field != PACKET_BYTES:
-        raise ValueError(f"unexpected packet length field {field}, expected {PACKET_BYTES}")
+    if field < PACKET_BYTES:
+        raise ValueError(f"packet length field {field} is below the documented {PACKET_BYTES}")
 
 
 def parse_packet(packet: bytes) -> ReportSample:
-    if len(packet) != PACKET_BYTES:
-        raise ValueError(f"packet length {len(packet)} bytes, expected {PACKET_BYTES}")
+    """Parse one packet. Its length field may exceed 87 (newer firmware); only the first 87 bytes are read."""
+    if len(packet) < 4:
+        raise ValueError(f"packet length {len(packet)} bytes, too short for a length field")
     (field,) = struct.unpack_from(">I", packet, 0)
     _check_length(field)
+    if len(packet) != field:
+        raise ValueError(f"packet length {len(packet)} bytes, but its length field says {field}")
     flags = packet[4]
     (count,) = struct.unpack_from(">H", packet, 5)
     return ReportSample(
@@ -57,19 +61,31 @@ def parse_packet(packet: bytes) -> ReportSample:
 def split_stream(data: bytes) -> tuple[list[tuple[int, bytes]], bytes]:
     """Split a byte stream into (offset, packet) pairs for every complete packet, plus the unconsumed tail.
 
-    Packets are cut on the length field. A length field other than PACKET_BYTES raises ValueError; there is
-    no attempt to resynchronise.
+    Packets are cut on the length field L. The first header sets L, which may be PACKET_BYTES or more (firmware
+    that appends fields after the documented layout); every later packet must carry the same L. A length field
+    below PACKET_BYTES, or one that differs from the first, raises ValueError ("length"); there is no attempt to
+    resynchronise.
     """
     packets: list[tuple[int, bytes]] = []
     offset = 0
+    length = None
     while len(data) - offset >= 4:
         (field,) = struct.unpack_from(">I", data, offset)
         _check_length(field)
-        if len(data) - offset < PACKET_BYTES:
+        if length is None:
+            length = field
+        elif field != length:
+            raise ValueError(f"packet length field changed from {length} to {field} at byte {offset}")
+        if len(data) - offset < length:
             break
-        packets.append((offset, data[offset:offset + PACKET_BYTES]))
-        offset += PACKET_BYTES
+        packets.append((offset, data[offset:offset + length]))
+        offset += length
     return packets, data[offset:]
+
+
+def first_length_field(data: bytes) -> int | None:
+    """The length field of the stream's first header as received (not validated), or None before 4 bytes."""
+    return struct.unpack_from(">I", data, 0)[0] if len(data) >= 4 else None
 
 
 RECV_HEADER = ["byte_offset", "nbytes", "host_mono_ns", "host_unix_ns"]
@@ -87,7 +103,7 @@ def load_recording(directory: Path) -> dict[str, np.ndarray | int]:
     otherwise ValueError ("receive log ..."). Raw bytes are split first, so a corrupt length field in a trailing
     header still raises ValueError ("length"). A short tail (fewer than 4 bytes, or a valid header without its
     full packet, as when a recorder is stopped mid-packet) is dropped from the arrays and reported as the
-    integer `tail_bytes` in the result.
+    integer `tail_bytes` in the result. `packet_length` is the stream's length field (None for an empty stream).
     """
     directory = Path(directory)
     data = (directory / "report.bin").read_bytes()
@@ -113,7 +129,7 @@ def load_recording(directory: Path) -> dict[str, np.ndarray | int]:
 
     packets, tail = split_stream(data)
     samples = [parse_packet(p) for _, p in packets]
-    last_byte = np.array([off + PACKET_BYTES for off, _ in packets], dtype=np.int64)
+    last_byte = np.array([off + len(p) for off, p in packets], dtype=np.int64)
     # First read whose end offset covers the packet's last byte delivered that byte.
     read_idx = np.searchsorted(ends, last_byte, side="left")
     n = len(samples)
@@ -127,4 +143,5 @@ def load_recording(directory: Path) -> dict[str, np.ndarray | int]:
         "mode": np.array([s.mode for s in samples], dtype=np.int64),
         "command_count": np.array([s.command_count for s in samples], dtype=np.int64),
         "tail_bytes": len(tail),
+        "packet_length": first_length_field(data),
     }

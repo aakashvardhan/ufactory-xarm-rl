@@ -45,6 +45,46 @@ def test_load_recording_stamps_each_packet_with_the_read_that_delivered_its_last
     np.testing.assert_allclose(rec["joints_rad"][0], JOINTS, atol=1e-6)
 
 
+def padded(length, **fields):
+    """A packet whose length field is `length`: the documented 87-byte layout, then zero padding."""
+    return packet(length=length, **fields) + bytes(length - PACKET_BYTES)
+
+
+def write_single_read_log(directory, stream):
+    (directory / "report.bin").write_bytes(stream)
+    (directory / "report-recv.csv").write_text(
+        f"byte_offset,nbytes,host_mono_ns,host_unix_ns\n0,{len(stream)},1000000000,1700000000000000000\n")
+
+
+def test_longer_packets_parse_by_the_documented_layout_and_step_by_their_length(tmp_path):
+    stream = padded(120, count=1) + padded(120, count=2) + padded(120, count=3)[:50]
+    packets, tail = split_stream(stream)
+    assert [offset for offset, _ in packets] == [0, 120] and len(tail) == 50
+    sample = parse_packet(packets[1][1])
+    assert sample.command_count == 2
+    np.testing.assert_allclose(sample.joints_rad, JOINTS, rtol=0, atol=1e-6)
+    np.testing.assert_allclose(sample.tcp, TCP, rtol=1e-6)
+    write_single_read_log(tmp_path, stream)
+    rec = load_recording(tmp_path)
+    assert rec["packet_length"] == 120 and rec["command_count"].tolist() == [1, 2] and rec["tail_bytes"] == 50
+
+
+def test_a_length_that_changes_mid_stream_or_is_below_87_raises():
+    with pytest.raises(ValueError, match="length"):
+        split_stream(padded(120) + packet())
+    with pytest.raises(ValueError, match="length"):
+        split_stream(packet() + padded(120))
+    with pytest.raises(ValueError, match="length"):
+        split_stream(packet(length=86) + packet())
+    with pytest.raises(ValueError, match="length"):
+        parse_packet(packet(length=86))
+
+
+def test_load_recording_reports_the_documented_packet_length(tmp_path):
+    write_single_read_log(tmp_path, packet(count=1) + packet(count=2))
+    assert load_recording(tmp_path)["packet_length"] == PACKET_BYTES
+
+
 def test_load_recording_rejects_a_receive_log_that_does_not_cover_the_bin(tmp_path):
     stream = packet(count=1) + packet(count=2)
     (tmp_path / "report.bin").write_bytes(stream)

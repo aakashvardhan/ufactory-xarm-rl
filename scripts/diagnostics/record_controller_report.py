@@ -5,14 +5,25 @@ together with the host time of every socket read. It cannot reach a command port
 ports (30000-30002): the port is fixed to 30003 and the CLI has no port option. The socket is wrapped so that
 send, sendall and sendto raise, and `bytes_sent` in summary.json is 0 by construction.
 
+Every read is stamped with `xarm_twin.host_clock` (perf_counter and GetSystemTimePreciseAsFileTime on Windows,
+both sub-millisecond); Python's time.monotonic_ns() is ~15.6 ms coarse on Windows and would quantise the stamps.
+
 Output directory (must not exist; written under a temporary sibling name and renamed at the end):
   report.bin       every received byte, in order, unmodified
   report-recv.csv  one row per non-empty recv: byte_offset, nbytes, host_mono_ns, host_unix_ns
-  summary.json     host, port, start/end UTC, bytes, end_reason, packets, tail_bytes, interval statistics, bytes_sent
+  summary.json     host, port, start/end UTC, bytes, end_reason, packets, packet_length, tail_bytes, rate and
+                   interval statistics, host_clock (which clock functions stamped the reads), bytes_sent
+
+Rate statistics in summary.json use the host monotonic stamps of the reads. Several packets delivered by one read
+share that read's stamp, so `median_interval_ms`, `p99_interval_ms` and `max_gap_ms` are computed over the reads
+that delivered at least one packet, and `rate_hz` = (packets - 1) / (last packet's stamp - first packet's stamp).
+
+A status line (seconds, bytes, packets) goes to stderr about every 5 s. The recording ends with end_reason
+"seconds" (--seconds reached), "stop" (Ctrl+C), "stalled" (connected but no data for --stall-seconds),
+"peer_closed", "reset" or "error". The exit code is 0 only for "seconds" or "stop" with a stream that parsed.
+At the end the first packet's length field is printed; the documented layout is 87 bytes.
 
 Usage: C:\IsaacLab3\.venv\Scripts\python.exe scripts\diagnostics\record_controller_report.py 192.168.1.220 logs\report_run1 --seconds 60
-ecord_controller_report.py 192.168.1.220 logs
-eport_run1 --seconds 60
 Ctrl+C stops cleanly and still writes summary.json.
 """
 import argparse
@@ -30,12 +41,22 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-from xarm_twin.controller_report import RECV_HEADER, REALTIME_PORT, load_recording, split_stream  # noqa: E402
+from xarm_twin import host_clock  # noqa: E402
+from xarm_twin.controller_report import (  # noqa: E402
+    PACKET_BYTES,
+    RECV_HEADER,
+    REALTIME_PORT,
+    first_length_field,
+    load_recording,
+)
 
 DEFAULT_HOST = "192.168.1.220"  # the active arm; .241 is the other one and is never reached by default
 LOOPBACK = "127.0.0.1"  # allowed with any port only so tests can run a local fake controller
 RECV_TIMEOUT_S = 0.25
 CONNECT_TIMEOUT_S = 5.0
+DEFAULT_STALL_S = 2.0
+STATUS_PERIOD_S = 5.0
+CLEAN_END_REASONS = ("seconds", "stop")
 
 
 class ReadOnlySocket:
@@ -63,20 +84,32 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _interval_stats(directory: Path) -> dict:
-    keys = ("median_interval_ms", "p99_interval_ms", "max_interval_ms")
-    mono = load_recording(directory)["t_host_mono_s"]
-    if len(mono) < 2:
-        return dict.fromkeys(keys)
-    dt_ms = np.diff(mono) * 1e3
-    return dict(zip(keys, (float(np.median(dt_ms)), float(np.percentile(dt_ms, 99)), float(dt_ms.max()))))
+def _rate_stats(directory: Path) -> dict:
+    """Rate and intervals from the packets' read stamps (see the module docstring)."""
+    stats = dict.fromkeys(("rate_hz", "median_interval_ms", "p99_interval_ms", "max_gap_ms"))
+    mono = np.asarray(load_recording(directory)["t_host_mono_s"], dtype=np.float64)
+    if len(mono) >= 2 and mono[-1] > mono[0]:
+        stats["rate_hz"] = float((len(mono) - 1) / (mono[-1] - mono[0]))
+    reads = np.unique(mono)  # one stamp per read that completed at least one packet
+    if len(reads) >= 2:
+        dt_ms = np.diff(reads) * 1e3
+        stats.update(median_interval_ms=float(np.median(dt_ms)), p99_interval_ms=float(np.percentile(dt_ms, 99)),
+                     max_gap_ms=float(dt_ms.max()))
+    return stats
+
+
+def _status(started: float, total: int, length: int | None) -> None:
+    packets = total // length if length is not None and length >= PACKET_BYTES else "?"
+    print(f"[{time.perf_counter() - started:7.1f} s] {total} bytes, {packets} packets", file=sys.stderr, flush=True)
 
 
 def record(host: str, output: Path, seconds: float | None, *, port: int = REALTIME_PORT,
-           stop: threading.Event | None = None) -> dict:
+           stop: threading.Event | None = None, stall_seconds: float = DEFAULT_STALL_S) -> dict:
     """Record the real-time report from `host` into the new directory `output`; return the summary."""
     if port != REALTIME_PORT and host != LOOPBACK:
         raise ValueError(f"refusing port {port}: this recorder only reads the real-time report on port {REALTIME_PORT}")
+    if not stall_seconds > 0:
+        raise ValueError(f"stall_seconds must be positive, got {stall_seconds}")
     output = Path(output)
     if output.exists():
         raise FileExistsError(f"{output} already exists")
@@ -87,6 +120,7 @@ def record(host: str, output: Path, seconds: float | None, *, port: int = REALTI
     sock = ReadOnlySocket(socket.create_connection((host, port), timeout=CONNECT_TIMEOUT_S))
     started_utc = _utc_now()
     total = 0
+    head = b""  # the first 4 bytes, for the status line's packet count
     partial.mkdir(parents=True)
     # Ctrl+C only sets this flag, so no exception can interrupt a write halfway and leave report.bin and
     # report-recv.csv out of step. (Handlers can be installed from the main thread only.)
@@ -97,30 +131,43 @@ def record(host: str, output: Path, seconds: float | None, *, port: int = REALTI
     end_reason, error, failure = None, None, None
     try:
         sock.settimeout(RECV_TIMEOUT_S)
-        deadline = None if seconds is None else time.monotonic() + seconds
-        with open(partial / "report.bin", "wb") as bin_file,                 open(partial / "report-recv.csv", "w", newline="") as csv_file:
+        started = last_data = next_status = time.perf_counter()
+        next_status += STATUS_PERIOD_S
+        deadline = None if seconds is None else started + seconds
+        with open(partial / "report.bin", "wb") as bin_file, \
+                open(partial / "report-recv.csv", "w", newline="") as csv_file:
             writer = csv.writer(csv_file)
             writer.writerow(RECV_HEADER)
             while True:
+                now = time.perf_counter()
+                if now >= next_status:
+                    _status(started, total, first_length_field(head))
+                    next_status += STATUS_PERIOD_S
                 if interrupted.is_set() or (stop is not None and stop.is_set()):
                     end_reason = "stop"
                     break
-                if deadline is not None and time.monotonic() >= deadline:
+                if deadline is not None and now >= deadline:
                     end_reason = "seconds"
+                    break
+                if now - last_data >= stall_seconds:
+                    end_reason = "stalled"
                     break
                 try:
                     chunk = sock.recv(4096)
                 except socket.timeout:
                     continue
-                mono_ns, unix_ns = time.monotonic_ns(), time.time_ns()
+                mono_ns, unix_ns = host_clock.mono_ns(), host_clock.unix_ns()
                 if not chunk:  # the controller closed the connection
                     end_reason = "peer_closed"
                     break
+                last_data = mono_ns / 1e9
                 bin_file.write(chunk)
                 writer.writerow([total, len(chunk), mono_ns, unix_ns])
                 bin_file.flush()
                 csv_file.flush()
                 total += len(chunk)
+                if len(head) < 4:
+                    head = (head + chunk)[:4]
     except (ConnectionResetError, ConnectionAbortedError):  # the controller dropped the client
         end_reason = "reset"
     except Exception as exc:  # still write the summary and rename below, then re-raise
@@ -131,16 +178,19 @@ def record(host: str, output: Path, seconds: float | None, *, port: int = REALTI
             signal.signal(signal.SIGINT, previous_handler)
     ended_utc = _utc_now()
 
+    data = (partial / "report.bin").read_bytes()
     summary = {"host": host, "port": port, "started_utc": started_utc, "ended_utc": ended_utc, "bytes": total,
-               "end_reason": end_reason}
+               "end_reason": end_reason, "packet_length": first_length_field(data)}
     if error is not None:
         summary["error"] = error
     try:
-        packets, tail = split_stream((partial / "report.bin").read_bytes())
-        summary.update(packets=len(packets), tail_bytes=len(tail), **_interval_stats(partial))
+        recording = load_recording(partial)
+        summary.update(packets=len(recording["command_count"]), tail_bytes=recording["tail_bytes"],
+                       **_rate_stats(partial))
     except ValueError as exc:  # corrupt length field or receive log out of step: keep the raw files, say so
-        summary.update(packets=None, tail_bytes=None, median_interval_ms=None, p99_interval_ms=None,
-                       max_interval_ms=None, stream_error=str(exc))
+        summary.update(packets=None, tail_bytes=None, rate_hz=None, median_interval_ms=None, p99_interval_ms=None,
+                       max_gap_ms=None, stream_error=str(exc))
+    summary["host_clock"] = host_clock.describe()
     summary["bytes_sent"] = 0  # by construction: ReadOnlySocket has no send path
     (partial / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     if output.exists():
@@ -152,17 +202,31 @@ def record(host: str, output: Path, seconds: float | None, *, port: int = REALTI
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0], epilog=__doc__.split("\n", 1)[1],
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("host", metavar="HOST", help=f"controller address; must be {DEFAULT_HOST} unless --allow-host")
     parser.add_argument("output", metavar="OUTPUT", type=Path, help="new directory to write (must not exist)")
     parser.add_argument("--seconds", type=float, default=None, help="stop after this many seconds (default: until Ctrl+C)")
+    parser.add_argument("--stall-seconds", type=float, default=DEFAULT_STALL_S,
+                        help=f"end as 'stalled' after this long connected with no data (default {DEFAULT_STALL_S})")
     parser.add_argument("--allow-host", action="store_true", help=f"allow a host other than {DEFAULT_HOST}")
     args = parser.parse_args(argv)
     if args.host != DEFAULT_HOST and not args.allow_host:
         parser.error(f"HOST must be {DEFAULT_HOST} (the active arm); pass --allow-host to use {args.host}")
-    summary = record(args.host, args.output, args.seconds)
+    if not args.stall_seconds > 0:
+        parser.error("--stall-seconds must be positive")
+    summary = record(args.host, args.output, args.seconds, stall_seconds=args.stall_seconds)
     print(json.dumps(summary, indent=2))
-    return 0
+    length = summary.get("packet_length")
+    print(f"\n*** PACKET LENGTH FIELD: {length} (documented layout: {PACKET_BYTES} bytes) ***")
+    if length is not None and length != PACKET_BYTES:
+        print(f"*** The length field is not {PACKET_BYTES}: only the first {PACKET_BYTES} bytes of each packet are "
+              "parsed. Check the firmware's report layout before trusting the fields. ***")
+    clean = summary.get("stream_error") is None and summary.get("end_reason") in CLEAN_END_REASONS
+    if not clean:
+        print(f"*** RECORDING DID NOT END CLEANLY: end_reason={summary.get('end_reason')!r}, "
+              f"stream_error={summary.get('stream_error')!r} ***", file=sys.stderr)
+    return 0 if clean else 1
 
 
 if __name__ == "__main__":
