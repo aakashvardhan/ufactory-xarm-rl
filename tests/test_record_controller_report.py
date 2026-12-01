@@ -4,7 +4,7 @@ import threading
 import pytest
 
 from tests_support_report import packet
-from scripts.diagnostics.record_controller_report import record
+from scripts.diagnostics.record_controller_report import ReadOnlySocket, main, record
 from xarm_twin.controller_report import load_recording
 
 
@@ -40,7 +40,71 @@ def test_recorder_sends_nothing_and_keeps_the_exact_bytes(tmp_path):
     assert list(load_recording(tmp_path / "rec")["command_count"]) == [0, 1, 2, 3, 4]
 
 
-def test_recorder_refuses_any_port_but_the_realtime_report(tmp_path):
+def forbid_network(monkeypatch):
+    def touched(*args, **kwargs):
+        raise AssertionError("network touched")
+
+    monkeypatch.setattr(socket, "create_connection", touched)
+
+
+def test_recorder_refuses_any_port_but_the_realtime_report(tmp_path, monkeypatch):
+    forbid_network(monkeypatch)  # a regressed guard must never be able to reach the real arm
     for port in (502, 30000, 30001, 30002):
         with pytest.raises(ValueError, match="30003"):
             record("192.168.1.220", tmp_path / f"p{port}", seconds=0.1, port=port)
+
+
+def test_cli_refuses_the_second_arm_without_allow_host(tmp_path, monkeypatch):
+    forbid_network(monkeypatch)
+    with pytest.raises(SystemExit) as exc:
+        main(["192.168.1.241", str(tmp_path / "rec")])
+    assert exc.value.code != 0
+    assert not (tmp_path / "rec").exists()
+
+
+def test_read_only_socket_cannot_send():
+    sock = socket.socket()
+    try:
+        wrapped = ReadOnlySocket(sock)
+        for send in (wrapped.send, wrapped.sendall, wrapped.sendto):
+            with pytest.raises(RuntimeError, match="read-only recorder"):
+                send(b"x")
+    finally:
+        sock.close()
+
+
+def test_recorder_refuses_an_existing_output(tmp_path, monkeypatch):
+    forbid_network(monkeypatch)
+    (tmp_path / "rec").mkdir()
+    with pytest.raises(FileExistsError):
+        record("127.0.0.1", tmp_path / "rec", seconds=0.1)
+
+
+def test_stop_event_ends_a_recording_that_loads(tmp_path):
+    payload = b"".join(packet(count=i) for i in range(4))
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    release = threading.Event()
+
+    def serve():  # sends everything, then holds the connection open until the test is done
+        connection, _ = server.accept()
+        connection.sendall(payload)
+        release.wait(5.0)
+        connection.close()
+        server.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    stop = threading.Event()
+    timer = threading.Timer(0.3, stop.set)
+    timer.start()
+    try:
+        summary = record("127.0.0.1", tmp_path / "rec", seconds=None, port=server.getsockname()[1], stop=stop)
+    finally:
+        release.set()
+        timer.cancel()
+    assert summary["end_reason"] == "stop"
+    assert summary["bytes"] == len(payload) == (tmp_path / "rec" / "report.bin").stat().st_size
+    assert summary["packets"] == 4 and summary["tail_bytes"] == 0
+    assert list(load_recording(tmp_path / "rec")["command_count"]) == [0, 1, 2, 3]
+    assert not (tmp_path / ".rec.partial").exists()
