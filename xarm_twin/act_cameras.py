@@ -178,7 +178,11 @@ def capture_cameras(seconds, destination=None, *, operator_start=False, operator
     if operator_stop:
         report["capture_duration_s"] = duration
     report["profiles"] = profiles
-    if all(report[key].get("clock_domains") == ["timestamp_domain.system_time"] for key in CAMERAS):
+    try:
+        comparable = not errors and host_clock_domain(frames)
+    except ValueError:
+        comparable = False  # each stream's own domains are still in its report entry
+    if comparable:
         top = frame_times(frames["top_cam"])
         wrist = frame_times(frames["gripper_cam"])
         overlap = top[(top >= wrist[0]) & (top <= wrist[-1])]
@@ -196,6 +200,24 @@ def capture_cameras(seconds, destination=None, *, operator_start=False, operator
     if root is not None:
         root.rename(destination)
     return report
+
+
+HOST_CLOCK_DOMAINS = ("timestamp_domain.system_time", "timestamp_domain.global_time")
+
+
+def host_clock_domain(frames):
+    """The one timestamp domain shared by every row of every stream in `frames` ({camera: rows}).
+
+    system_time stamps a frame with the host's unix clock when it reached the PC, after exposure, readout and USB
+    transfer. global_time maps the camera's own clock at capture onto the host's unix clock; librealsense uses it
+    when Windows has the cameras' UVC metadata registered. Either compares with the controller report's host times;
+    hardware_clock does not. A mix is refused: its streams are stamped at different points of a frame's life.
+    """
+    domains = {str(row[2]) for rows in frames.values() for row in rows}
+    if len(domains) != 1 or not domains <= set(HOST_CLOCK_DOMAINS):
+        raise ValueError(f"Camera timestamps must share one host-clock domain of {HOST_CLOCK_DOMAINS}; "
+                         f"got {sorted(domains)}.")
+    return domains.pop()
 
 
 def frame_times(rows):

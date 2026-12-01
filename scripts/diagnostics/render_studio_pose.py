@@ -10,7 +10,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from xarm_twin.act_cameras import frame_times, nearest_indices
+from xarm_twin.act_cameras import frame_times, host_clock_domain, nearest_indices
 from xarm_twin.act_data import (
     ACT_CAMERA_CALIBRATION, ACT_CAMERA_OPTICS, CAMERAS, FPS, JOINTS, continuous_radians, gripper_closure, image_path,
     orient_usb_rgb,
@@ -20,8 +20,7 @@ from xarm_twin.act_data import (
 def select_stationary_pose(capture):
     cameras = capture / "cameras"
     manifest = json.loads((cameras / "capture.json").read_text(encoding="utf-8"))
-    if any(manifest["report"][key]["clock_domains"] != ["timestamp_domain.system_time"] for key in CAMERAS):
-        raise ValueError("Both USB RGB streams must use the system clock.")
+    host_clock_domain({key: manifest["frames"][key] for key in CAMERAS})  # on the Studio readings' clock, or raises
     times = {key: frame_times(manifest["frames"][key]) for key in CAMERAS}
     start = max(stamps[0] for stamps in times.values())
     stop = min(stamps[-1] for stamps in times.values())

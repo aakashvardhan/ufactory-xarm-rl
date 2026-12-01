@@ -65,7 +65,8 @@ def test_wrist_intrinsics_follow_the_rotated_pixel_coordinates():
     assert act_camera_intrinsics("top_cam") == LAB_PROFILES["top_cam"]
 
 
-def make_studio_fixture(root, gap=False):
+def make_studio_fixture(root, gap=False, domains=None):
+    """`domains` maps a camera to its timestamp domain; system_time by default."""
     phases = ("hover", "grasp", "release", "retreat")
     raw_path = root / "studio.csv"
     with raw_path.open("w", newline="", encoding="utf-8") as stream:
@@ -79,8 +80,8 @@ def make_studio_fixture(root, gap=False):
     for camera in CAMERAS:
         (captures / camera).mkdir(parents=True)
         times = [100 + index / FPS for index in range(len(phases))]
-        metadata["frames"][camera] = [[1000 + i, t * 1000, "timestamp_domain.system_time", t]
-                                      for i, t in enumerate(times)]
+        domain = (domains or {}).get(camera, "timestamp_domain.system_time")
+        metadata["frames"][camera] = [[1000 + i, t * 1000, domain, t] for i, t in enumerate(times)]
         for i in range(len(phases)):
             frame = np.full(IMAGE_SHAPE, i, dtype=np.uint8)
             frame[-1, 0] = [91, 123, 202]
@@ -103,6 +104,21 @@ def test_studio_alignment_preserves_raw_sample_ids_and_measured_state(tmp_path):
     np.testing.assert_array_equal(episode.images(1)["top_cam"], raw_wrist)
     assert episode.manifest["details"]["usb_to_act_rotation_deg"] == {"top_cam": 0, "gripper_cam": 180}
     assert (output / "studio-measured.csv").read_bytes() == source.read_bytes()
+
+
+def test_studio_alignment_accepts_camera_clock_stamps_mapped_to_the_host_clock(tmp_path):
+    source, capture = make_studio_fixture(tmp_path, domains=dict.fromkeys(CAMERAS, "timestamp_domain.global_time"))
+    output = tmp_path / "episode"
+    ingest(source, capture, output, open_position=750, closed_position=450, clock_offset_s=0, success=True)
+    np.testing.assert_array_equal(RawEpisode(output).samples["camera_rows"], [[0, 0], [1, 1], [2, 2], [3, 3]])
+
+
+def test_studio_rejects_cameras_stamped_in_different_domains(tmp_path):
+    source, capture = make_studio_fixture(tmp_path, domains={"gripper_cam": "timestamp_domain.global_time"})
+    output = tmp_path / "episode"
+    with pytest.raises(ValueError, match="host-clock"):
+        ingest(source, capture, output, open_position=750, closed_position=450, clock_offset_s=0, success=True)
+    assert not output.exists()
 
 
 def test_studio_rejects_a_missing_interval_without_creating_an_episode(tmp_path):

@@ -12,8 +12,10 @@ Steps:
      the sample times are reconstructed from the fixed controller period (controller_report.sample_times).
      Tap windows and --list-speed-peaks count seconds from the first packet's sample time.
   2. Wrist (gripper_cam) image motion = frame_motion on the grey frames. A motion value compares frames k-1 and
-     k, so it is placed at the midpoint of their timestamps (timestamp_ms / 1000, system-time domain, the same
+     k, so it is placed at the midpoint of their timestamps (timestamp_ms / 1000 in a host-clock domain, the same
      host clock as the report's t_host_unix_s). Placing it at frame k would add half a frame (~17 ms) of delay.
+     system_time stamps a frame when it reached the PC; global_time (with the cameras' Windows UVC metadata
+     registered) at its capture, on the camera clock mapped to the host clock, so it gives a smaller delay.
   3. estimate_lag(report speed, wrist motion) inside each tap window (the report side is padded by the lag
      search range). A report or camera gap inside the window is an error for that tap, not interpolated over.
   4. fit_clock per camera (device timestamp against host monotonic arrival) and stream_stats on the report.
@@ -25,8 +27,9 @@ the sample-time reconstruction found no skipped samples: max_step_ms <= SAMPLE_D
 Exit code 0 when passed, 1 otherwise.
 
 Camera clock drift (`cameras.<cam>.drift_ppm`, flag `camera_drift_ok`) is informational and not part of `passed`:
-with system_time stamps the camera's "device" time is already a host clock, so the fit compares two host clocks
-and cannot fail for a hardware reason.
+in both host-clock domains the camera's "device" time is already on the host clock (global_time through
+librealsense's running device-to-host mapping), so the fit compares two host clocks and cannot fail for a hardware
+reason.
 
 To find the tap windows, list the largest joint-speed peaks of the report first (the capture is not read):
   analyze_timing_take.py <report-dir> --list-speed-peaks [N]
@@ -44,6 +47,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+from xarm_twin.act_cameras import host_clock_domain  # noqa: E402
 from xarm_twin.act_data import CAMERAS, image_path  # noqa: E402
 from xarm_twin.controller_report import NOMINAL_PERIOD_S, SAMPLE_DISCONTINUITY_MS, load_recording  # noqa: E402
 from xarm_twin.stream_sync import (  # noqa: E402
@@ -62,7 +66,6 @@ from xarm_twin.stream_sync import (  # noqa: E402
 )
 
 WRIST = "gripper_cam"
-SYSTEM_TIME = "timestamp_domain.system_time"
 CAMERA_PERIOD_S = 1 / 30
 GREY = np.array([0.299, 0.587, 0.114])
 DEFAULT_PEAKS = 6  # --list-speed-peaks without N
@@ -167,9 +170,7 @@ def analyze(report_dir: Path, capture_dir: Path, windows: list[list[float]]) -> 
                           "frame_stats": stream_stats(device, CAMERA_PERIOD_S),
                           "drift_ok": bool(abs(fit["drift_ppm"]) <= MAX_DRIFT_PPM)}
         if camera == WRIST:
-            if domains != [SYSTEM_TIME]:
-                raise ValueError(f"{WRIST} timestamps are {domains}, not {SYSTEM_TIME}; they cannot be compared "
-                                 "with the report's host unix time")
+            host_clock_domain({WRIST: rows})  # comparable with the report's host unix time, or raises
             wrist_times = device
 
     taps = [analyze_tap(w, t0, t_speed, speed, wrist_times, cameras_root) for w in windows]
@@ -181,7 +182,7 @@ def analyze(report_dir: Path, capture_dir: Path, windows: list[list[float]]) -> 
         "taps_peak_ratio_ok": estimated and all(tap["peak_ratio_ok"] for tap in taps),
         "taps_peak_correlation_ok": estimated and all(tap["peak_correlation_ok"] for tap in taps),
         "taps_agree": bool(estimated and disagreement <= MAX_TAP_DISAGREEMENT_S),
-        # Informational: system_time camera stamps are a host clock, so drift cannot fail for a hardware reason.
+        # Informational: host-clock camera stamps cannot drift for a hardware reason.
         "camera_drift_ok": all(clock["drift_ok"] for clock in clocks.values()),
         "report_max_gap_ok": bool(report_stats["max_gap_ms"] <= MAX_MOTION_GAP_MS),
         # The sample-time reconstruction found no skipped samples, so the report's times can be trusted.
