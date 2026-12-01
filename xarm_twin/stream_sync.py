@@ -1,8 +1,8 @@
 """Timing of the recorded streams: rate and gaps, camera clock drift, and the camera-to-arm delay. numpy only.
 
 The controller report (`controller_report.load_recording`) carries no device time, only the host time at which
-each packet's bytes arrived. Each camera frame has a device timestamp (`timestamp_ms`; in the
-`timestamp_domain.system_time` domain this is the host's system clock in ms) and the host `time.monotonic()` at
+each packet's bytes arrived. Each camera frame has a device timestamp (`timestamp_ms`; in either host-clock domain,
+`act_cameras.HOST_CLOCK_DOMAINS`, this is on the host's system clock in ms) and the host `time.monotonic()` at
 which `capture_cameras` received it. These functions measure how regular each stream is, how the camera clock
 runs against the host, and how much later (or earlier) the wrist camera shows an arm motion than the report does,
 so camera frames can be paired with joint readings without silent interpolation across dropouts.

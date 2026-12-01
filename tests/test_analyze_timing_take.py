@@ -45,7 +45,7 @@ def write_report(directory, seconds=12.0, burst_s=None):
     return directory
 
 
-def write_cameras(take, delay_s=DELAY_S):
+def write_cameras(take, delay_s=DELAY_S, domain="timestamp_domain.system_time"):
     """cameras/capture.json + per-camera .npy frames at 30 Hz of a texture that shifts with the delayed joint."""
     cameras = take / "cameras"
     x = np.arange(64)
@@ -58,7 +58,7 @@ def write_cameras(take, delay_s=DELAY_S):
             line = 127 + 60 * np.sin((x - shift) / 3.1) + 40 * np.sin((x - shift) / 1.7)
             image = np.clip(np.tile(line[None, :, None], (48, 1, 3)), 0, 255).astype(np.uint8)
             np.save(cameras / camera / f"{k:06d}.npy", image, allow_pickle=False)
-            rows.append([k, (T0_UNIX_S + t) * 1000, "timestamp_domain.system_time", 50 + t])
+            rows.append([k, (T0_UNIX_S + t) * 1000, domain, 50 + t])
         frames[camera] = rows
     (cameras / "capture.json").write_text(json.dumps({"schema": 1, "report": {}, "frames": frames}))
     return take
@@ -70,6 +70,22 @@ def test_a_camera_that_sees_the_taps_60_ms_late_gives_a_positive_delay(tmp_path)
     result = analyze(report, take, [[2.5, 3.6], [8.5, 9.6]])
     assert result["camera_minus_report_s"] == pytest.approx(DELAY_S, abs=0.005), result["taps"]
     assert result["passed"] is True, result["flags"]
+
+
+def test_camera_clock_stamps_mapped_to_the_host_clock_give_the_same_delay(tmp_path):
+    """global_time: the camera's own capture clock mapped onto host unix time, once Windows UVC metadata is on."""
+    report = write_report(tmp_path / "report")
+    take = write_cameras(tmp_path / "take", domain="timestamp_domain.global_time")
+    result = analyze(report, take, [[2.5, 3.6], [8.5, 9.6]])
+    assert result["camera_minus_report_s"] == pytest.approx(DELAY_S, abs=0.005), result["taps"]
+    assert result["passed"] is True, result["flags"]
+
+
+def test_wrist_stamps_on_the_cameras_own_clock_are_refused(tmp_path):
+    report = write_report(tmp_path / "report")
+    take = write_cameras(tmp_path / "take", domain="timestamp_domain.hardware_clock")
+    with pytest.raises(ValueError, match="host-clock"):
+        analyze(report, take, [[2.5, 3.6], [8.5, 9.6]])
 
 
 def test_burst_delivered_report_uses_every_packet_at_its_sample_time(tmp_path):

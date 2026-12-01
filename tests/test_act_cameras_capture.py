@@ -8,7 +8,7 @@ import types
 import numpy as np
 import pytest
 
-from xarm_twin.act_cameras import capture_cameras
+from xarm_twin.act_cameras import capture_cameras, host_clock_domain
 from xarm_twin.act_data import CAMERAS, FPS, IMAGE_SHAPE, image_path
 
 # capture_cameras discards frames for 2 s after it starts its pipelines, then records; the fake wrist camera loses
@@ -19,7 +19,7 @@ SKIP_AT = int(2.5 * FPS)
 QUEUE_FRAMES = 2
 
 
-def fake_realsense(skip_camera=None, image_shape=IMAGE_SHAPE):
+def fake_realsense(skip_camera=None, image_shape=IMAGE_SHAPE, domain="timestamp_domain.system_time"):
     """A pyrealsense2 stand-in: two cameras streaming 30 fps RGB frames with host-time stamps.
 
     Each camera produces frame k at k / FPS after its first read, whether or not anyone reads it, and keeps only the
@@ -41,7 +41,7 @@ def fake_realsense(skip_camera=None, image_shape=IMAGE_SHAPE):
             return self.stamp_ms
 
         def get_frame_timestamp_domain(self):
-            return "timestamp_domain.system_time"
+            return domain
 
         def get_data(self):
             return self.data
@@ -188,3 +188,36 @@ def test_a_failed_camera_read_leaves_no_writer_running(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="Expected RGB8"):
         capture_cameras(1.5, tmp_path / "cameras")
     assert [thread for thread in threading.enumerate() if thread not in before] == []
+
+
+SYSTEM, GLOBAL, HARDWARE = ("timestamp_domain.system_time", "timestamp_domain.global_time",
+                            "timestamp_domain.hardware_clock")
+
+
+def rows_in(*domains):
+    return [[i, 1000.0 * i, domain, float(i)] for i, domain in enumerate(domains)]
+
+
+@pytest.mark.parametrize("top, wrist, shared", [
+    (rows_in(SYSTEM, SYSTEM), rows_in(SYSTEM, SYSTEM), SYSTEM),  # stamped when the frame reached the PC
+    (rows_in(GLOBAL, GLOBAL), rows_in(GLOBAL, GLOBAL), GLOBAL),  # camera clock mapped onto the PC clock
+])
+def test_both_streams_on_one_host_clock_domain_are_comparable(top, wrist, shared):
+    assert host_clock_domain({"top_cam": top, "gripper_cam": wrist}) == shared
+
+
+@pytest.mark.parametrize("top, wrist", [
+    (rows_in(SYSTEM, SYSTEM), rows_in(GLOBAL, GLOBAL)),  # stamped at different points of a frame's life
+    (rows_in(GLOBAL, SYSTEM), rows_in(GLOBAL, GLOBAL)),  # metadata lost partway through a stream
+    (rows_in(HARDWARE, HARDWARE), rows_in(HARDWARE, HARDWARE)),  # the camera's own clock, not the PC's
+    ([], []),
+])
+def test_streams_not_on_one_host_clock_domain_are_refused(top, wrist):
+    with pytest.raises(ValueError, match="host-clock"):
+        host_clock_domain({"top_cam": top, "gripper_cam": wrist})
+
+
+def test_a_capture_on_the_mapped_camera_clock_reports_the_camera_pairing(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "pyrealsense2", fake_realsense(domain=GLOBAL))
+    report = capture_cameras(1.5)
+    assert report["nearest_camera_timestamp_delta_ms"]["max"] < 1000 / FPS

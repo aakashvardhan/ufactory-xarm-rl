@@ -7,7 +7,7 @@ import shutil
 
 import numpy as np
 
-from xarm_twin.act_cameras import frame_times, nearest_indices
+from xarm_twin.act_cameras import frame_times, host_clock_domain, nearest_indices
 from xarm_twin.act_data import (
     CAMERAS, FPS, JOINTS, USB_TO_ACT_ROTATION_DEG, EpisodeWriter, continuous_radians,
     gripper_closure, image_path, orient_usb_rgb,
@@ -43,12 +43,10 @@ def ingest(studio_export, cameras, output, *, open_position, closed_position, cl
     start, end = times[[0, -1]]
     timeline = start + np.arange(round((end - start) * FPS) + 1) / FPS
     timeline = timeline[timeline <= end]
+    host_clock_domain({key: streams[key] for key in CAMERAS})  # both on the Studio export's host clock, or raises
     selected, errors = {}, {}
     for key in CAMERAS:
         raw = streams[key]
-        clock = {row[2] for row in raw}
-        if clock != {"timestamp_domain.system_time"}:
-            raise ValueError(f"{key} has no verified host-clock timestamps: {clock}")
         camera_times = frame_times(raw)
         indices = nearest_indices(camera_times, timeline)
         errors[key] = np.abs(camera_times[indices] - timeline)

@@ -50,13 +50,12 @@ def camera_evidence(capture, output):
     import av
     from PIL import Image, ImageDraw
 
-    from xarm_twin.act_cameras import frame_times, nearest_indices
+    from xarm_twin.act_cameras import frame_times, host_clock_domain, nearest_indices
 
     capture, output = Path(capture), Path(output)
     manifest = json.loads((capture / "capture.json").read_text(encoding="utf-8"))
     overhead, wrist = [frame_times(manifest["frames"][camera]) for camera in CAMERAS]
-    if any(manifest["report"][camera]["clock_domains"] != ["timestamp_domain.system_time"] for camera in CAMERAS):
-        raise ValueError("Camera evidence requires both RGB streams on the system clock.")
+    host_clock_domain({camera: manifest["frames"][camera] for camera in CAMERAS})  # pairable, or raises
     overlap = np.flatnonzero((overhead >= wrist[0]) & (overhead <= wrist[-1]))
     if len(overlap) < 2:
         raise ValueError("Camera evidence requires overlapping RGB streams.")
