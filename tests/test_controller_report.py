@@ -37,8 +37,19 @@ def test_load_recording_stamps_each_packet_with_the_read_that_delivered_its_last
     rec = load_recording(tmp_path)
 
     assert rec["command_count"].tolist() == [1, 2, 3]
+    assert rec["tail_bytes"] == 10
     np.testing.assert_allclose(rec["t_host_mono_s"], [2.0, 3.0, 4.0])
-    np.testing.assert_allclose(rec["t_host_unix_s"], [1.7e9 + 0.01, 1.7e9 + 0.02, 1.7e9 + 0.03])
+    np.testing.assert_allclose(rec["t_host_unix_s"], [1.7e9 + 0.01, 1.7e9 + 0.02, 1.7e9 + 0.03], rtol=0, atol=1e-6)
     assert rec["joints_rad"].shape == (3, 7) and rec["tcp"].shape == (3, 6) and rec["torques"].shape == (3, 7)
     assert rec["state"].tolist() == [2, 2, 2] and rec["mode"].tolist() == [2, 2, 2]
     np.testing.assert_allclose(rec["joints_rad"][0], JOINTS, atol=1e-6)
+
+
+def test_load_recording_rejects_a_receive_log_that_does_not_cover_the_bin(tmp_path):
+    stream = packet(count=1) + packet(count=2)
+    (tmp_path / "report.bin").write_bytes(stream)
+    (tmp_path / "report-recv.csv").write_text(
+        "byte_offset,nbytes,host_mono_ns,host_unix_ns" + chr(10) + "0,100,1000000000,1700000000000000000" + chr(10)
+    )
+    with pytest.raises(ValueError, match="receive log"):
+        load_recording(tmp_path)
