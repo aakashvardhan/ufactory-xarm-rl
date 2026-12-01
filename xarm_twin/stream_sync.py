@@ -199,3 +199,25 @@ def joints_at(query_s, report_t_s, joints, lag_s: float = 0.0) -> np.ndarray:
         raise ValueError(f"query {q[i]:.3f} s falls in a {span[i] * 1e3:.0f} ms gap in the report "
                          f"(> {MAX_INTERPOLATION_GAP_S * 1e3:.0f} ms)")
     return np.stack([np.interp(q, t, joints[:, k]) for k in range(joints.shape[1])], axis=1)
+
+
+# Two-sided 95% Student t quantiles t(0.975, df), df = 1..30. Past 30 the df-30 value is used, which errs wide.
+_T975 = (12.706205, 4.302653, 3.182446, 2.776445, 2.570582, 2.446912, 2.364624, 2.306004, 2.262157, 2.228139,
+         2.200985, 2.178813, 2.160369, 2.144787, 2.131450, 2.119905, 2.109816, 2.100922, 2.093024, 2.085963,
+         2.079614, 2.073873, 2.068658, 2.063899, 2.059539, 2.055529, 2.051831, 2.048407, 2.045230, 2.042272)
+
+
+def pool_lags(lags_s) -> dict:
+    """Mean of independent delay estimates (s) with the sample sd, its standard error and a 95% t-interval.
+
+    For taps from several timing takes: each is one draw of the camera-to-report delay, so the interval says how
+    well their mean is known and `sd_s` how much one event's delay varies. Raises ValueError for fewer than 2.
+    """
+    lags = np.asarray(lags_s, dtype=np.float64).ravel()
+    if lags.size < 2 or not np.all(np.isfinite(lags)):
+        raise ValueError(f"pooling needs at least 2 finite delays, got {lags.size}")
+    mean, sd = float(lags.mean()), float(lags.std(ddof=1))
+    sem = sd / np.sqrt(lags.size)
+    half = _T975[min(lags.size - 1, len(_T975)) - 1] * sem
+    return {"n": int(lags.size), "mean_s": mean, "sd_s": sd, "sem_s": float(sem),
+            "ci95_s": [mean - half, mean + half], "min_s": float(lags.min()), "max_s": float(lags.max())}
