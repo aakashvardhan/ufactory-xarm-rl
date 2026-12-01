@@ -232,7 +232,7 @@ git commit -m "feat: read-only recorder for the controller's 100 Hz state report
 
 **Interfaces:**
 - Produces:
-  - `GAP_FACTOR = 1.5`; `MAX_INTERPOLATION_GAP_S = 0.05`; `LAG_SEARCH_S = 0.3`; `MIN_PEAK_RATIO = 1.2`.
+  - `GAP_FACTOR = 1.5`; `MAX_INTERPOLATION_GAP_S = 0.05`; `LAG_SEARCH_S = 0.3`; `MIN_PEAK_RATIO = 1.2`; `MIN_PEAK_CORRELATION = 0.5` (added by ruling during execution: a peak whose Pearson correlation is below 0.5 is refused as "ambiguous", so a missed tap window or a delay beyond ±0.3 s never yields a number).
   - `stream_stats(times_s, nominal_period_s) -> dict`: `count`, `median_period_ms`, `p99_period_ms`, `max_gap_ms`, `gaps` (list of `[start_s, duration_ms]` for intervals > `GAP_FACTOR × nominal`).
   - `fit_clock(device_s, host_s) -> dict`: least-squares `host = offset + (1 + drift) × device`; returns `offset_s`, `drift_ppm`, `residual_p99_ms`. Used for camera frames (device timestamp vs host arrival).
   - `frame_motion(gray_frames: np.ndarray (N,H,W) uint8) -> (N,)`: mean absolute difference to the previous frame (first value 0), on frames downsampled ×4.
