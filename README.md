@@ -229,6 +229,22 @@ Preserve the original export and record the verified alignment to the camera sys
 `--clock-offset-s`. Pass the measured gripper endpoints with `--open-position` and `--closed-position`,
 and mark successful trials with `--verified-success` after video review.
 
+The `ingest-report` command uses the controller's read-only 100 Hz report instead of a Studio export. Record
+the report with `scripts/diagnostics/record_controller_report.py` while the cameras capture. The command takes
+the report directory, the camera capture, and a jaw track CSV. The jaw track has `time_unix_s` and
+`gripper_position` on the host clock, plus an optional `phase` column. The report carries no gripper value,
+so name the jaw track's origin with `--jaw-source`. The wrist frames set the timeline. Joints are read at
+each frame time minus `--camera-minus-report-s`; bench session 01 pooled this delay to -0.0308 s. Jaw and phase
+hold their last reading. Frames outside the report or the jaw track are trimmed. The command refuses a report
+with skipped samples, one under 400 packets, and any dropped camera frame. The raw report, jaw track and capture
+manifest are copied into the episode.
+
+```powershell
+& $act scripts/act_pipeline.py ingest-report $s/report-take-01 $s/take-01/cameras $s/take-01/jaw.csv `
+    outputs/act/final/real-00 --camera-minus-report-s -0.0308 --open-position $jawOpen `
+    --closed-position $jawClosed --jaw-source "<how the jaw was read>" --verified-success
+```
+
 Actual Studio exports and live deployment still need bench verification. The archived Studio status reports
 contain 1.90 Hz joint measurements, and the gripper query is from a separate session. Real collection needs
 a Studio export with measured joint and gripper positions and alignable timestamps. A physical ACT
