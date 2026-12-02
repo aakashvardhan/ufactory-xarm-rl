@@ -45,6 +45,19 @@ def main():
     real.add_argument("--clock-offset-s", type=float, required=True)
     real.add_argument("--verified-success", action="store_true")
 
+    report = commands.add_parser(
+        "ingest-report", help="Align a read-only controller-report recording and a jaw track to the raw USB frames.")
+    report.add_argument("report_dir", type=Path, help="record_controller_report.py output (report.bin, report-recv.csv)")
+    report.add_argument("cameras", type=Path)
+    report.add_argument("jaw_track", type=Path, help="CSV time_unix_s,gripper_position[,phase] on the host unix clock")
+    report.add_argument("output", type=Path)
+    report.add_argument("--camera-minus-report-s", type=float, required=True,
+                        help="Measured camera-to-report delay; session 01 pooled -0.0308 s.")
+    report.add_argument("--open-position", type=float, required=True)
+    report.add_argument("--closed-position", type=float, required=True)
+    report.add_argument("--jaw-source", required=True, help="Where the jaw track came from, kept in the manifest.")
+    report.add_argument("--verified-success", action="store_true")
+
     audit = commands.add_parser("audit")
     audit.add_argument("episode", type=Path)
     audit.add_argument("--lead", type=int, choices=(1, 2, 3), default=1)
@@ -127,6 +140,14 @@ def main():
 
         ingest(args.studio_export, args.cameras, args.output, open_position=args.open_position,
                closed_position=args.closed_position, clock_offset_s=args.clock_offset_s, success=args.verified_success)
+        return 0
+    if args.command == "ingest-report":
+        from xarm_twin.act_report import ingest
+
+        print(ingest(args.report_dir, args.cameras, args.jaw_track, args.output,
+                     camera_minus_report_s=args.camera_minus_report_s, open_position=args.open_position,
+                     closed_position=args.closed_position, jaw_source=args.jaw_source,
+                     success=args.verified_success))
         return 0
     if args.command == "audit":
         write_report(RawEpisode(args.episode).audit(args.lead), args.report)
