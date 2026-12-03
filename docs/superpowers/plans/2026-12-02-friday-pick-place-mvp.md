@@ -121,6 +121,41 @@ The native program export is the runnable source of truth. `waypoints.csv` is it
 - [ ] Present the live automatic pick/place. Explain the current capability as a fixed-position programmed routine with a repeatable setup. Show the source project, reset references and observed trial results if asked.
 - [ ] If live execution is unavailable or a rehearsal fails, show the saved uncut successful video and actual trial history, accurately labeled as recorded evidence. This fallback supports the presentation; it does not satisfy a requirement for a successful live cycle.
 
+## Follow-on: Evaluate displaced-cube pickup
+
+Start this block after the fixed-layout qualification. Record it in a separate session under
+`outputs/mvp-friday/displaced-cube/<timestamp>/` so a displaced-cube attempt cannot change the fixed-layout score.
+If a move is interrupted, log it and follow the bench recovery procedure before starting another attempt.
+
+- [ ] **Set up the test.** Keep bowl B, the camera mounts, the lighting, and the robot's start posture fixed.
+  Use five conditions: the original cube pose as a control, plus small left, right, forward, and back offsets.
+  Measure and record each offset in millimeters from the original mark in the robot base frame. Choose the
+  distances after the bench operator confirms clearance for the gripper, cable, and full path. Keep cube yaw
+  fixed during the translation test. Run a separate rotation block at the original X/Y if testing yaw.
+- [ ] **Run three attempts per condition.** Shuffle the condition order before starting and save it. Restore the
+  recorded start posture and the scheduled cube position and yaw before each attempt. Record both cameras and
+  the receive-only controller report. Retain failures and interruptions in order, with a fixture reference image
+  and the exact Blockly export or policy checkpoint for each condition.
+- [ ] **Score grasp and placement separately.** Count a pickup when the cube fully clears the table and stays
+  in the gripper for at least one second without intervention. Count a placement when the gripper has cleared
+  B and the cube stays settled inside for at least one second. Record the first failed stage as missed grasp,
+  failed lift, slip during transfer, or failed release/placement. Record interruptions and missing evidence
+  explicitly. Report pickup and placement counts per condition, including all started attempts.
+- [ ] **Build a matched sim reference.** For each cleared offset, use a separately taught Blockly target for
+  supervised feasibility trials. Replay the recorded start, cube pose and arm trajectory in Isaac. Compare
+  both camera views and phase timing before tuning simulated contact. Keep commanded jaw values distinct from
+  measured jaw feedback. A trial without a validated jaw trace can still serve as replay and vision evidence.
+- [ ] **Reserve poses for ACT evaluation.** Assign entire pose conditions or sessions to training, validation,
+  or held-out testing before using them to fit calibration, tune simulation, or train. Treat separately taught
+  targets as demonstration collection. To test adaptation, evaluate ACT from the held-out poses without
+  changing waypoints or nudging the cube, first in Isaac. A physical ACT evaluation requires the verified,
+  explicitly approved live control path in [ACT_HANDOFF.md](../../../ACT_HANDOFF.md).
+
+The initial block is 15 attempts. Save the ordered test matrix, per-attempt evidence and outcomes, and a
+per-condition summary alongside the run. Use the measured offsets as an initial sim generation range after
+the matched replay checks above. Keep the [ACT co-training design](../specs/2026-12-02-act-sim-real-cotraining-design.md)
+as a separate decision before starting training.
+
 ## Appendix A: Create a fresh session and record software context
 
 Run from the repository root in an ordinary PowerShell terminal. These commands prepare evidence directories only; they do not connect to hardware.
