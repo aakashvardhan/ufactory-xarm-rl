@@ -99,6 +99,20 @@ $checkpoint = "$root/final/training/checkpoints/last/pretrained_model"
 & $act scripts/act_pipeline.py evaluate-heldout $checkpoint "$root/final/dataset" --report "$root/final/heldout.json"
 ```
 
+### 4b. Training-free baseline: Behavior Predictive Control (added 2026-12-02)
+
+Start this only after the first real episodes exist and pass the section 3 trace. It is a baseline next to ACT, not a replacement, and it does not change the finish line.
+
+Behavior Predictive Control ([arXiv 2609.30134](https://arxiv.org/abs/2609.30134), Stanford, v2 2026-11-25) builds each action from the stored demonstrations at run time. It retrieves the demo windows whose recent observation–action history best matches the live one, blends their next actions with weights that reconstruct that history, and adds a closed-form residual correction. On a UFactory xArm6 with wrist and external cameras plus proprioception and 16×16 raw pixels, it fitted in 30–120 s on an RTX 4090 and scored 36/40, 38/40 and 34/40 against π0.5's 39/40, 40/40 and 8/40. Every action traces back to the demos that produced it.
+
+- [ ] Find an official implementation. The paper text has no code link; if none exists, implement the three components from the paper (action-ridge retrieval for this hardware, as the paper used; regularized affine continuation; random-Fourier-feature residual) and record the exact settings.
+- [ ] Read the same raw episodes as ACT (`RawEpisode`: 30 Hz 7+1 state, both RGB frames, label lead). Use the same held-out episode IDs and the same lead.
+- [ ] Score it with `evaluate-heldout`'s metrics (7-joint MAE in radians, normalized jaw MAE, per-phase errors) against ACT and the hold-current-state baseline.
+- [ ] Use its retrieval weights to inspect failures: which demos it follows where ACT fails to lift the cube.
+- [ ] Before any closed-loop sim or bench trial, apply the same read-only and approval rules as for ACT (section 5).
+
+Expect weakness where the robot leaves the demonstrated states: the bank cannot supply recovery actions it never saw, and the paper reports low success on some tasks (Nut 12%, Pen 24%).
+
 ## 5. Evaluate the same checkpoint closed-loop
 
 1. **Isaac Lab.** Start at the recorded bench pose with the selected camera calibration and new raw feedback each replan. Save the trial manifest, synchronized video, and predicted, resolved and measured vectors by tick. Inspect physical success as well as final task flags. The existing `evidence` command generates the sim review artifacts.
