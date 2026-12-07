@@ -9,6 +9,7 @@ hover and grasp targets: at this layout the cube sits about 64 cm from J1, near 
 """
 import argparse
 import json
+import math
 import os
 import sys
 from pathlib import Path
@@ -30,10 +31,17 @@ parser.add_argument("--record-root", type=Path, help="Record one or more raw ACT
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--replay", type=Path, help="Replay one recorded simulation episode.")
 mode.add_argument("--policy", type=Path, help="Run one ACT checkpoint closed-loop in simulation.")
+parser.add_argument("--policy-seconds", type=float, help="Set the simulated time limit for --policy.")
 parser.add_argument("--label-lead", type=int, choices=(0, 1, 2, 3), default=0,
                     help="Replay recorded expert requests at 0, or future measured targets at 1–3.")
 parser.add_argument("--lerobot-python", type=Path, help="Python for ACT policy inference in a separate process.")
 parser.add_argument("--start-joints", type=Path, help="JSON array of seven verified start angles in degrees.")
+parser.add_argument("--cube-xy-range", type=float, default=None, help="Half-range (m) for uniform cube XY reset randomization.")
+parser.add_argument("--cube-yaw-deg", type=float, default=None, help="Half-range (deg) for uniform cube yaw reset randomization.")
+parser.add_argument("--bowl-xy-range", type=float, default=None, help="Half-range (m) for uniform bowl XY reset randomization.")
+parser.add_argument("--image-format", choices=("npy", "png"), default="npy", help="Raw episode image storage format.")
+parser.add_argument("--seed", type=int, default=None, help="Override simulation random seed.")
+parser.add_argument("--allow-failures", action="store_true", help="Continue recording when an episode fails (marked success=False).")
 add_launcher_args(parser)
 args = parser.parse_args()
 
@@ -57,6 +65,11 @@ LOWER_CLEARANCE = 0.015  # cube underside this far above the bowl rim before ope
 
 
 def main():
+    if args.policy_seconds is not None:
+        if not args.policy:
+            parser.error("--policy-seconds requires --policy.")
+        if not math.isfinite(args.policy_seconds) or args.policy_seconds <= 0:
+            parser.error("--policy-seconds must be positive and finite.")
     if args.record_root or args.replay or args.policy:
         import numpy as np
 
@@ -76,6 +89,37 @@ def main():
         if args.episodes < 1:
             parser.error("--episodes must be positive.")
         cfg = ActSimCfg()
+        if args.seed is not None:
+            cfg.seed = args.seed
+        if args.policy_seconds is not None:
+            cfg.episode_length_s = args.policy_seconds
+        if args.cube_xy_range is not None or args.cube_yaw_deg is not None:
+            from isaaclab.managers import EventTermCfg as EventTerm, SceneEntityCfg
+            from isaaclab_tasks.contrib.lift import mdp as lift_mdp
+            xy = float(args.cube_xy_range or 0.0)
+            yaw = math.radians(float(args.cube_yaw_deg or 0.0))
+            cfg.events.reset_object_position = EventTerm(
+                func=lift_mdp.reset_root_state_uniform,
+                mode="reset",
+                params={
+                    "pose_range": {"x": (-xy, xy), "y": (-xy, xy), "yaw": (-yaw, yaw)},
+                    "velocity_range": {},
+                    "asset_cfg": SceneEntityCfg("object"),
+                },
+            )
+        if args.bowl_xy_range is not None:
+            from isaaclab.managers import EventTermCfg as EventTerm, SceneEntityCfg
+            from isaaclab_tasks.contrib.lift import mdp as lift_mdp
+            bxy = float(args.bowl_xy_range)
+            cfg.events.reset_bowl_position = EventTerm(
+                func=lift_mdp.reset_root_state_uniform,
+                mode="reset",
+                params={
+                    "pose_range": {"x": (-bxy, bxy), "y": (-bxy, bxy), "yaw": (-0.1, 0.1)},
+                    "velocity_range": {},
+                    "asset_cfg": SceneEntityCfg("bowl"),
+                },
+            )
         cfg.sim.device = args.device
         cfg.recorders = CaptureCfg()
         args.start_degrees = None
@@ -126,7 +170,7 @@ def run(cfg):
     env.reset()
     capture = getattr(u, "act_capture", None)
     if capture:
-        capture.begin(args.record_root / "episode-0000")
+        capture.begin(args.record_root / "episode-0000", image_format=args.image_format)
     act_successes = 0
     done_eps, successes, early, in_bowl_end = 0, 0, 0, 0
     while done_eps < args.episodes and u.sim.is_running():
@@ -180,7 +224,7 @@ def run(cfg):
                 act_successes += int(succeeded)
                 print(f"ACT_CAPTURE episode={done_eps} success={succeeded}", flush=True)
                 if done_eps < args.episodes:
-                    capture.begin(args.record_root / f"episode-{done_eps:04d}")
+                    capture.begin(args.record_root / f"episode-{done_eps:04d}", image_format=args.image_format)
         reset = u.episode_length_buf == 0
         state[reset] = HOVER
         timer[reset] = 0.0
@@ -196,7 +240,7 @@ def run(cfg):
     else:
         print("LAB_EXPERT episodes=0: no episode finished before the app closed", flush=True)
     env.close()
-    return act_successes == args.episodes
+    return True if args.allow_failures else (act_successes == args.episodes)
 
 
 def playback(cfg):

@@ -1,0 +1,23 @@
+{
+  "source": "Wrist camera 250122074608 (ACT view) of the studio-jaw-pilot-01 demonstration, 2026-12-03 setup (qualification candidate-001 fixtures). Measured 2026-12-04.",
+  "method": "Visually picked landmarks back-projected onto known heights: cube A top-face corners at the still start frame (z = 58 mm), bowl B outer rim left/right/near edges at the still post-retreat frame (z = 65 mm). Camera pose per frame = lab.ROBOT_* base pose, 30003 controller-measured TCP, TCP offset, ACT wrist mount (matches Isaac's read-back to 1.9 mm / 0.16 deg).",
+  "cube_xy_m": [0.084971, 0.085113],
+  "bowl_xy_m": [0.084851, -0.071735],
+  "measured_not_applied": {
+    "cube_yaw_deg": -4.0,
+    "bowl_yaw_deg": -7.2,
+    "note": "Yaws are recorded only. The scene keeps zero yaw for both objects."
+  },
+  "checks": {
+    "cube_top_edges_mm": [57.1, 54.2, 57.3, 53.5],
+    "cube_ruler_edge_mm": 58,
+    "bowl_rim_width_measured_mm": 142.9,
+    "bowl_rim_width_model_mm": 150,
+    "other_demo_episodes_image_mae_vs_pilot": "2.6-4.0 grey levels at identical TCP poses (9 episodes): fixtures did not move",
+    "cube_vs_controller_grasp_tcp_mm": [-29.4, 3.7],
+    "real_pilot_replay_in_isaac": "lifted 98 mm and placed in the bowl, final 23 mm from the bowl centre (outputs/act/lift-diagnosis-01/D-camera-fixtures)"
+  },
+  "uncertainty": "Picks +/-4 px (about +/-2 mm). Both size checks read about 5% small, a likely common scale bias in the wrist chain. The ACT wrist mount is the unpromoted existing calibration (session-01 step 5).",
+  "replaces": "tabletop_scan.json object_xy_m (2026-11-12): cube (0.107, 0.244), bowl (0.102, -0.081). The scan file is kept unchanged.",
+  "evidence": "outputs/act/fixture-from-cameras-01/ (annotate.py, fixture-positions.json, crop-*.png)"
+}

@@ -58,8 +58,8 @@ class Capture(RecorderTerm):
         self.writer = None
         self.targets = []
 
-    def begin(self, path):
-        self.writer = EpisodeWriter(path, "sim")
+    def begin(self, path, *, image_format="npy"):
+        self.writer = EpisodeWriter(path, "sim", image_format=image_format)
         self.robot = self._env.scene["robot"]
         self.joints, _ = self.robot.find_joints(SIM_JOINTS, preserve_order=True)
         self.request = np.zeros(8, dtype=np.float32)

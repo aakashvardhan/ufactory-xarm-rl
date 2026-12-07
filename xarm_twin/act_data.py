@@ -52,8 +52,13 @@ def continuous_radians(degrees):
     return angles
 
 
-def image_path(root, camera, index):
-    return Path(root) / camera / f"{index:06d}.npy"
+IMAGE_FORMATS = ("npy", "png")
+
+
+def image_path(root, camera, index, image_format="npy"):
+    if image_format not in IMAGE_FORMATS:
+        raise ValueError(f"Unsupported image format {image_format!r}")
+    return Path(root) / camera / f"{index:06d}.{image_format}"
 
 
 def check_image(image):
@@ -95,15 +100,18 @@ def settled_prefix_stop(released, lifted):
 class EpisodeWriter:
     """Write one raw episode without buffering its RGB frames in memory."""
 
-    def __init__(self, destination, source):
+    def __init__(self, destination, source, *, image_format="npy"):
         self.destination = Path(destination)
         if self.destination.exists():
             raise FileExistsError(self.destination)
         if source not in {"sim", "real"}:
             raise ValueError(f"Unknown episode source {source!r}")
+        if image_format not in IMAGE_FORMATS:
+            raise ValueError(f"Unsupported image format {image_format!r}")
         self.destination.parent.mkdir(parents=True, exist_ok=True)
         self.root = Path(mkdtemp(prefix=f".{self.destination.name}-", dir=self.destination.parent))
         self.source = source
+        self.image_format = image_format
         self.samples = []
         for camera in CAMERAS:
             (self.root / camera).mkdir()
@@ -113,7 +121,12 @@ class EpisodeWriter:
             raise ValueError("Both camera frames are required at each sample.")
         for camera, image in images.items():
             check_image(image)
-            np.save(image_path(self.root, camera, len(self.samples)), image, allow_pickle=False)
+            dest = image_path(self.root, camera, len(self.samples), self.image_format)
+            if self.image_format == "png":
+                from PIL import Image
+                Image.fromarray(image, mode="RGB").save(dest, format="PNG", compress_level=1)
+            else:
+                np.save(dest, image, allow_pickle=False)
         self.samples.append(sample)
 
     def finish(self, success, *, details=None):
@@ -124,7 +137,7 @@ class EpisodeWriter:
         np.savez(self.root / "samples.npz", **arrays)
         manifest = {
             "schema": 1, "source": self.source, "fps": FPS, "frames": len(self.samples),
-            "success": bool(success), "details": details or {},
+            "success": bool(success), "image_format": self.image_format, "details": details or {},
         }
         (self.root / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         self.root.rename(self.destination)
@@ -160,12 +173,23 @@ class RawEpisode:
         with np.load(self.root / "samples.npz", allow_pickle=False) as samples:
             self.samples = dict(samples)
         self.count = self.manifest["frames"]
+        self.image_format = self.manifest.get("image_format", "npy")
+        if self.image_format not in IMAGE_FORMATS:
+            raise ValueError(f"Unsupported image format in manifest: {self.image_format!r}")
         _check_samples(self.samples, self.count)
 
     def images(self, index):
         if not 0 <= index < self.count:
             raise IndexError(index)
-        frames = {camera: np.load(image_path(self.root, camera, index), allow_pickle=False) for camera in CAMERAS}
+        frames = {}
+        for camera in CAMERAS:
+            path = image_path(self.root, camera, index, self.image_format)
+            if self.image_format == "png":
+                from PIL import Image
+                with Image.open(path) as im:
+                    frames[camera] = np.asarray(im, dtype=np.uint8)
+            else:
+                frames[camera] = np.load(path, allow_pickle=False)
         for frame in frames.values():
             check_image(frame)
         return frames

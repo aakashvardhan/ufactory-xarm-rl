@@ -53,9 +53,26 @@ if os.path.isfile(SCAN_PATH):
     with open(SCAN_PATH, encoding="utf-8") as _f:
         SCAN = json.load(_f)
 
-# A (cube) and B (bowl) resting positions in the bench frame. The scan fixes XY at centimetre accuracy.
-CUBE_POS = (*SCAN["object_xy_m"]["cube"], CUBE_EDGE / 2) if SCAN else None
-BOWL_POS = (*SCAN["object_xy_m"]["bowl"], 0.0) if SCAN else None
+FIXTURES_PATH = os.path.join(ROOT, "assets", "calibration", "fixture_positions.json")
+FIXTURES = None
+if os.path.isfile(FIXTURES_PATH):
+    with open(FIXTURES_PATH, encoding="utf-8") as _f:
+        FIXTURES = json.load(_f)
+
+
+def resting_positions(scan, fixtures):
+    """A (cube) and B (bowl) resting positions in the bench frame. Measured fixture positions, when present, replace
+    the 2026-11-12 overhead scan, which no longer matches the demonstration setup."""
+    if fixtures:
+        cube_xy, bowl_xy = fixtures["cube_xy_m"], fixtures["bowl_xy_m"]
+    elif scan:
+        cube_xy, bowl_xy = scan["object_xy_m"]["cube"], scan["object_xy_m"]["bowl"]
+    else:
+        return None, None
+    return (*cube_xy, CUBE_EDGE / 2), (*bowl_xy, 0.0)
+
+
+CUBE_POS, BOWL_POS = resting_positions(SCAN, FIXTURES)
 
 
 def to_robot_frame(xy):
