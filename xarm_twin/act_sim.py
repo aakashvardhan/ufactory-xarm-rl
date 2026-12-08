@@ -16,6 +16,7 @@ from xarm_twin.act_data import (
     EpisodeWriter, act_camera_intrinsics,
 )
 from xarm_twin.assets import GRIPPER_CLOSED, GRIPPER_OPEN
+from xarm_twin.reset_render import settle_render_after_reset
 from xarm_twin.sensors import lens_cfg
 from xarm_twin.tasks.lab.env_cfg import BOWL_INNER_HALF_WIDTH, LIFT_HEIGHT, LabCameraSceneCfg, XArm7LabPlaceIKEnvCfg
 
@@ -57,13 +58,14 @@ class Capture(RecorderTerm):
         self.writer = None
         self.targets = []
 
-    def begin(self, path):
-        self.writer = EpisodeWriter(path, "sim")
+    def begin(self, path, *, image_format="npy"):
+        self.writer = EpisodeWriter(path, "sim", image_format=image_format)
         self.robot = self._env.scene["robot"]
         self.joints, _ = self.robot.find_joints(SIM_JOINTS, preserve_order=True)
         self.request = np.zeros(8, dtype=np.float32)
         self.phase = PHASES[0]
         self.targets.clear()
+        settle_render_after_reset(self._env)
         self._sample()
 
     def before_action(self, action, phase):
