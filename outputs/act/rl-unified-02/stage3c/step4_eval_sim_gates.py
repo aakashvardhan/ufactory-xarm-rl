@@ -168,6 +168,7 @@ def main():
     cfg = ActSimCfg()
     cfg.sim.device = args.device
     cfg.scene.robot.spawn.usd_path = str(robot_path)
+    cfg.scene.robot.spawn.activate_contact_sensors = True
     start_deg = json.loads(
         (ROOT / "outputs/act/qualification-live-isaac-01/qualification-009-start-degrees.json").read_text(encoding="utf-8")
     )
@@ -294,68 +295,68 @@ def main():
                 w.wait(timeout=30)
             env.close()
 
-    # Aggregate Gate (a) stats + 120 Hz contact forensics + mid-carry drops
-    flat = {m: per_model_trials[m]["10heldout"] + per_model_trials[m]["20fresh"] for m in model_specs}
-    vec_s3c = [r["strict_pass"] for r in flat["v5-s43-stage3c"]]
-    vec_v5 = [r["strict_pass"] for r in flat["v5-s43-final"]]
-    paired = pair_stats(vec_s3c, vec_v5)
-    forensics = {m: analyze_contact_forensics(flat[m]) for m in model_specs}
-    drops = {m: count_mid_carry_drops(flat[m]) for m in model_specs}
+        # Aggregate & write JSON BEFORE launch_simulation.__exit__ (which calls os._exit in Isaac Lab 3)
+        flat = {m: per_model_trials[m]["10heldout"] + per_model_trials[m]["20fresh"] for m in model_specs}
+        vec_s3c = [r["strict_pass"] for r in flat["v5-s43-stage3c"]]
+        vec_v5 = [r["strict_pass"] for r in flat["v5-s43-final"]]
+        paired = pair_stats(vec_s3c, vec_v5)
+        forensics = {m: analyze_contact_forensics(flat[m]) for m in model_specs}
+        drops = {m: count_mid_carry_drops(flat[m]) for m in model_specs}
 
-    gate_b_all_empty_pass = all(gate_b_results[f"empty_{t}"]["pass_empty"] for t in xy_starts)
-    gate_b_pass = bool(gate_b_all_empty_pass and gate_b_results["cube_posctrl"]["pass_posctrl"])
+        gate_b_all_empty_pass = all(gate_b_results[f"empty_{t}"]["pass_empty"] for t in xy_starts)
+        gate_b_pass = bool(gate_b_all_empty_pass and gate_b_results["cube_posctrl"]["pass_posctrl"])
 
-    gate_a_pass = bool(
-        sum(vec_s3c) >= 29
-        and forensics["v5-s43-stage3c"]["geom_flag_mismatch_ticks_total"] == 0
-        and forensics["v5-s43-stage3c"]["n_true_bilateral_clamping_spikes"] == 0
-        and drops["v5-s43-stage3c"]["n_mid_carry_drops"] == 0
-    )
+        gate_a_pass = bool(
+            sum(vec_s3c) >= 29
+            and forensics["v5-s43-stage3c"]["geom_flag_mismatch_ticks_total"] == 0
+            and forensics["v5-s43-stage3c"]["n_true_bilateral_clamping_spikes"] == 0
+            and drops["v5-s43-stage3c"]["n_mid_carry_drops"] == 0
+        )
 
-    out = {
-        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
-        "stage3c_checkpoint": file_record(args.checkpoint),
-        "v5_final_checkpoint": file_record(V5_S43_FINAL),
-        "gate_b_fixed": {
-            "pass": gate_b_pass,
-            "all_empty_pass": gate_b_all_empty_pass,
-            "posctrl_pass": bool(gate_b_results["cube_posctrl"]["pass_posctrl"]),
-            "rollouts": gate_b_results,
-        },
-        "gate_a_interleaved_paired": {
-            "pass": gate_a_pass,
-            "stage3c_pass": int(sum(vec_s3c)),
-            "v5_final_pass": int(sum(vec_v5)),
-            "n_poses": 30,
-            "stage3c_wilson_95": wilson_ci(sum(vec_s3c), 30),
-            "v5_final_wilson_95": wilson_ci(sum(vec_v5), 30),
-            "paired_vs_v5_final": paired,
-            "contact_forensics_120hz": forensics,
-            "mid_carry_drops": drops,
-            "per_model_trials": {
-                m: [
-                    {k: v for k, v in r.items() if k not in ("trace_path", "substep_forces_path")}
-                    | {
-                        "trace_rel": str(Path(r["trace_path"]).relative_to(ROOT)).replace("\\", "/"),
-                        "substeps_rel": str(Path(r["substep_forces_path"]).relative_to(ROOT)).replace("\\", "/"),
-                    }
-                    for r in flat[m]
-                ]
-                for m in model_specs
+        out = {
+            "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+            "stage3c_checkpoint": file_record(args.checkpoint),
+            "v5_final_checkpoint": file_record(V5_S43_FINAL),
+            "gate_b_fixed": {
+                "pass": gate_b_pass,
+                "all_empty_pass": gate_b_all_empty_pass,
+                "posctrl_pass": bool(gate_b_results["cube_posctrl"]["pass_posctrl"]),
+                "rollouts": gate_b_results,
             },
-        },
-    }
-    args.output.write_text(json.dumps(out, indent=2), encoding="utf-8")
-    print(f"\n=== SIM GATES SUMMARY ===", flush=True)
-    print(f"  Gate (b) Fixed: {'PASS' if gate_b_pass else 'FAIL'}", flush=True)
-    print(
-        f"  Gate (a) Interleaved Paired: Stage 3c = {sum(vec_s3c)}/30 vs v5-s43-final = {sum(vec_v5)}/30 | "
-        f"geom_mismatch={forensics['v5-s43-stage3c']['geom_flag_mismatch_ticks_total']} | "
-        f"true_bilat_clamp={forensics['v5-s43-stage3c']['n_true_bilateral_clamping_spikes']} | "
-        f"mid_carry_drops={drops['v5-s43-stage3c']['n_mid_carry_drops']} -> {'PASS' if gate_a_pass else 'FAIL'}",
-        flush=True,
-    )
-    print(f"Saved -> {args.output}", flush=True)
+            "gate_a_interleaved_paired": {
+                "pass": gate_a_pass,
+                "stage3c_pass": int(sum(vec_s3c)),
+                "v5_final_pass": int(sum(vec_v5)),
+                "n_poses": 30,
+                "stage3c_wilson_95": wilson_ci(sum(vec_s3c), 30),
+                "v5_final_wilson_95": wilson_ci(sum(vec_v5), 30),
+                "paired_vs_v5_final": paired,
+                "contact_forensics_120hz": forensics,
+                "mid_carry_drops": drops,
+                "per_model_trials": {
+                    m: [
+                        {k: v for k, v in r.items() if k not in ("trace_path", "substep_forces_path")}
+                        | {
+                            "trace_rel": str(Path(r["trace_path"]).relative_to(ROOT)).replace("\\", "/"),
+                            "substeps_rel": str(Path(r["substep_forces_path"]).relative_to(ROOT)).replace("\\", "/"),
+                        }
+                        for r in flat[m]
+                    ]
+                    for m in model_specs
+                },
+            },
+        }
+        args.output.write_text(json.dumps(out, indent=2), encoding="utf-8")
+        print(f"\n=== SIM GATES SUMMARY ===", flush=True)
+        print(f"  Gate (b) Fixed: {'PASS' if gate_b_pass else 'FAIL'}", flush=True)
+        print(
+            f"  Gate (a) Interleaved Paired: Stage 3c = {sum(vec_s3c)}/30 vs v5-s43-final = {sum(vec_v5)}/30 | "
+            f"geom_mismatch={forensics['v5-s43-stage3c']['geom_flag_mismatch_ticks_total']} | "
+            f"true_bilat_clamp={forensics['v5-s43-stage3c']['n_true_bilateral_clamping_spikes']} | "
+            f"mid_carry_drops={drops['v5-s43-stage3c']['n_mid_carry_drops']} -> {'PASS' if gate_a_pass else 'FAIL'}",
+            flush=True,
+        )
+        print(f"Saved -> {args.output}", flush=True)
 
 
 if __name__ == "__main__":

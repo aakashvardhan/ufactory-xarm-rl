@@ -202,12 +202,12 @@ def load_stage3c_datasets(include_r1_dagger: bool) -> tuple[dict, list[str]]:
     )
     add("sim_grasp", sc, np.full(len(sc), 17.2, dtype=np.float32))
 
-    # 4. ds-cotrain sim episodes (20 evenly spaced episodes, labeled by FK tcp_z_mm)
+    # 4. ds-cotrain sim episodes (all 63 sim episodes for full +/-5 cm XY / +/-30 deg yaw coverage)
     p_ds = DS_COTRAIN_DIR / "act-dataset.json"
     train_files.append(assert_not_eval_path(p_ds))
     ds_meta = json.loads(p_ds.read_text(encoding="utf-8"))
     sim_eps = [e for e in ds_meta["episodes"] if e["source"] == "sim"]
-    for ep in [sim_eps[i] for i in np.linspace(0, len(sim_eps) - 1, 20, dtype=int)]:
+    for ep in sim_eps:
         ep_dir = Path(ep["path"])
         p_samp = ep_dir / "samples.npz"
         train_files.append(assert_not_eval_path(p_samp))
