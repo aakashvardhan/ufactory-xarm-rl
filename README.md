@@ -3,6 +3,16 @@
 UFactory xArm7 + xArm gripper tasks for Isaac Lab: a cube pick-and-place task trained with rsl_rl PPO,
 plus a scripted IK expert used as a grasp check and demonstration source.
 
+## Isaac Lab environment
+
+![Isaac Lab bench with the xArm7, cube, bowl, and overhead camera mount](assets/screenshots/isaac-lab-bench.png)
+
+The overhead and wrist cameras capture the same instant as the scripted expert lowers the cube into the bowl.
+
+| Overhead camera | Wrist camera |
+| --- | --- |
+| ![Overhead view of the gripper holding the cube over the bowl](assets/screenshots/isaac-lab-overhead.png) | ![Wrist view of the cube above the bowl](assets/screenshots/isaac-lab-wrist.png) |
+
 ## Requirements
 
 - Isaac Lab 3.0.0 with Isaac Sim 6.2, Python 3.12, PyTorch 2.11 (CUDA 13.0) and RSL-RL 5.5.1. NVIDIA
