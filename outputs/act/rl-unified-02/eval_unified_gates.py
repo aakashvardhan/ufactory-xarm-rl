@@ -97,13 +97,17 @@ def run_strengthened_gate_b(env, worker, q_grasp_rad: np.ndarray, trace_dir: Pat
         })
 
     # (iii) 100-tick closed-loop empty-table descent from q_start
+    # Park cube at (-5, -5, +5) m (behind both downward-facing cameras and well above
+    # TerminationsCfg.object_dropping minimum_height = -0.05 m) and re-park each tick
+    # so gravity never pulls it below -0.05 m while keeping Gate (a) terminations intact.
     env.reset()
     env._sim_step_counter = 0
     default_cube = cube.data.default_root_pose.torch.clone()
     far = default_cube.clone()
-    far[:, 0], far[:, 1], far[:, 2] = 5.0, 5.0, -1.0
+    far[:, 0], far[:, 1], far[:, 2] = -5.0, -5.0, 5.0
+    zero_vel = torch.zeros((1, 6), device=env.device)
     cube.write_root_pose_to_sim_index(root_pose=far)
-    cube.write_root_velocity_to_sim_index(root_velocity=torch.zeros((1, 6), device=env.device))
+    cube.write_root_velocity_to_sim_index(root_velocity=zero_vel)
     env.scene.write_data_to_sim()
     settle_render_after_reset(env)
     for _ in range(2):
@@ -114,35 +118,50 @@ def run_strengthened_gate_b(env, worker, q_grasp_rad: np.ndarray, trace_dir: Pat
     worker.stdin.flush()
 
     cl_jaws = []
+    cl_jaw_meas = []
     cl_tcp_z = []
     action_chunk = None
     for step in range(100):
+        cube.write_root_pose_to_sim_index(root_pose=far)
+        cube.write_root_velocity_to_sim_index(root_velocity=zero_vel)
         coords = robot.data.joint_pos.torch[0, joints]
+        state = normalized_state(coords)
         if step % REPLAN == 0:
-            state = normalized_state(coords)
             imgs = rgb_views(env)
             action_chunk = query_worker(worker, step, state, imgs)
         cmd = action_chunk[step % REPLAN]
         tcp = env.scene["ee_frame"].data.target_pos_w.torch[0, 0].cpu().numpy()
         cl_jaws.append(float(cmd[7]))
+        cl_jaw_meas.append(float(state[7]))
         cl_tcp_z.append(float(tcp[2] * 1000.0))
         _, _, terminated, _, _ = env.step(absolute_action(cmd, env.device))
         if bool(terminated[0]):
             break
 
-    cl_trace = np.column_stack([np.arange(len(cl_jaws), dtype=np.float64), cl_jaws, cl_tcp_z])
+    cl_trace = np.column_stack([np.arange(len(cl_jaws), dtype=np.float64), cl_jaws, cl_jaw_meas, cl_tcp_z])
     trace_dir.mkdir(parents=True, exist_ok=True)
     cl_trace_path = trace_dir / "empty_table_100tick_cl.npy"
     np.save(cl_trace_path, cl_trace, allow_pickle=False)
 
     cl_max_jaw = float(np.max(cl_jaws))
     cl_mean_jaw = float(np.mean(cl_jaws))
+    cl_max_meas = float(np.max(cl_jaw_meas))
+    cl_min_z = float(np.min(cl_tcp_z))
+    cl_pass = bool(
+        len(cl_jaws) == 100
+        and cl_min_z < 35.0
+        and cl_max_jaw < 0.05
+        and cl_max_meas < 0.05
+    )
     cl_res = {
         "ticks": int(len(cl_jaws)),
         "max_jaw_cmd": round(cl_max_jaw, 4),
         "mean_jaw_cmd": round(cl_mean_jaw, 4),
-        "min_tcp_z_mm": round(float(np.min(cl_tcp_z)), 2),
-        "pass_max_lt_005": bool(cl_max_jaw < 0.05),
+        "max_jaw_meas": round(cl_max_meas, 4),
+        "min_tcp_z_mm": round(cl_min_z, 2),
+        "pass_ticks_100": bool(len(cl_jaws) == 100),
+        "pass_descent_lt_35mm": bool(cl_min_z < 35.0),
+        "pass_max_lt_005": cl_pass,
         "trace_path": str(cl_trace_path),
     }
 
