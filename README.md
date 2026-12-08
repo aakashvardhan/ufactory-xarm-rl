@@ -130,6 +130,8 @@ that the gym ids are registered.
 
 ## ACT pick-and-place
 
+See the [xArm7 data, training, and deployment guide](docs/xarm7-data-training-deployment.md) for the recorded bench trials, simulation datasets, model checkpoints, and deployment status.
+
 Record and replay the fixed cube-A-to-bowl-B task at 30 Hz with 120 Hz physics and the native 640×480 RGB
 profiles of both D435i cameras. The ACT commands use a separate environment from Isaac Lab. The robot
 interface for this workflow is [UFACTORY Studio](http://192.168.1.220:18333/control?lang=en&channel=prod)
