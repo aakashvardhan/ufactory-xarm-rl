@@ -7,3 +7,6 @@ videos/
 .venv/
 *.pt
 .pytest_cache/
+
+# Weights & Biases local run logs
+wandb/
